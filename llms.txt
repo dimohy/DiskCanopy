@@ -1,0 +1,16 @@
+# DiskCanopy
+
+> Windows disk-usage explorer and a runnable Duxel Fluent 2 Compact example.
+
+## Start here
+
+- [Project README](README.md): Installation, commands, and verification.
+- [Fluent 2 Compact guide](docs/fluent2-compact.md): Versioned APIs, density, virtual rows, and frame wakeups.
+- [Scan contract](docs/research.md): Evidence, metrics, and implementation limits.
+
+## Source
+
+- [App entry point](Program.cs): Windows host and CLI.
+- [Dashboard](DiskDashboard.cs): Fluent controls, virtual lists, and distribution.
+- [Row presentation](RowNamePresentation.cs): Fluent typography, colors, and focus.
+- [Upstream Duxel index](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt): Locate related upstream documentation. Check API signatures at the tag matching the app.
