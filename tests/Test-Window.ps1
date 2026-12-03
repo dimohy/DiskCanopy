@@ -1,0 +1,80 @@
+param([Parameter(Mandatory)][string]$Folder, [string]$Configuration = 'Release')
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase
+$project = Split-Path $PSScriptRoot
+$app = Join-Path $project "bin/$Configuration/net10.0-windows/DiskCanopy.exe"
+$folderPath = (Resolve-Path -LiteralPath $Folder).Path
+$process = Start-Process -FilePath $app -ArgumentList ('"' + $folderPath + '"') -WorkingDirectory $project -PassThru
+
+function Wait-For([scriptblock]$Probe, [string]$Description) {
+    $deadline = [datetime]::UtcNow.AddSeconds(10)
+    do {
+        $matching = & $Probe
+        if ($matching) { return $matching }
+        Start-Sleep -Milliseconds 75
+    } while ([datetime]::UtcNow -lt $deadline -and -not $process.HasExited)
+    throw "Timed out waiting for $Description."
+}
+
+function Find-Element([string]$Name, $Scope = $null) {
+    if (-not $Scope) { $Scope = $script:window }
+    $match = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $Name)
+    $Scope.FindFirst([Windows.Automation.TreeScope]::Descendants, $match)
+}
+
+function Invoke-Control($Control) {
+    $Control.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+
+function Get-RowPitch($Table) {
+    $buttonType = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
+    $positions = $Table.FindAll([Windows.Automation.TreeScope]::Descendants, $buttonType) |
+        ForEach-Object { $_.Current.BoundingRectangle } | Where-Object { -not $_.IsEmpty } |
+        Sort-Object Y | Select-Object -First 2
+    if ($positions.Count -eq 2) { $positions[1].Y - $positions[0].Y }
+}
+
+try {
+    $window = Wait-For {
+        $process.Refresh()
+        if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
+            [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+        }
+    } 'the window'
+    $table = Wait-For { Find-Element 'Folder contents' } 'the file table'
+    $outline = Wait-For { Find-Element 'Folder outline' } 'the folder outline'
+    $null = Wait-For { Find-Element 'Alpha' $table } 'Alpha in the table'
+    $null = Wait-For { Find-Element 'Beta' $table } 'Beta in the table'
+    $compactDelta = Get-RowPitch $table
+    if ($compactDelta -ne 26) { throw "Expected compact rows 26 px apart, got $compactDelta." }
+    (Find-Element 'Compact rows').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+    $null = Wait-For { (Get-RowPitch $table) -eq 34 } 'comfortable row height'
+
+    Invoke-Control (Find-Element 'Expand Beta' $outline)
+    $null = Wait-For { Find-Element 'Sub' $outline } 'expanded Beta outline'
+    Invoke-Control (Find-Element 'Collapse Beta' $outline)
+    $null = Wait-For { -not (Find-Element 'Sub' $outline) } 'collapsed Beta outline'
+    Invoke-Control (Find-Element 'Alpha' $table)
+    $large = Wait-For { Find-Element 'large.dat' $table } 'drilling into Alpha'
+    Invoke-Control $large
+    $null = Wait-For {
+        $window.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) |
+            Where-Object { $_.Current.Name -like '*large.dat*|*131,072*' } | Select-Object -First 1
+    } 'file selection details'
+
+    $query = Find-Element 'Filter current folder'
+    $query.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('tiny')
+    $null = Wait-For { (Find-Element 'tiny.txt' $table) -and -not (Find-Element 'large.dat' $table) } 'filter result'
+    Invoke-Control (Find-Element 'Parent folder')
+    $null = Wait-For { Find-Element 'Alpha' $table } 'return to the parent folder'
+    Invoke-Control (Find-Element 'Scan')
+    $null = Wait-For { Find-Element 'Beta' $table } 'rescan results'
+    'Windows UI checks passed. Compact 26 px, comfortable 34 px, expand, collapse, open folder, select file, filter, parent, rescan.'
+}
+finally {
+    if (-not $process.HasExited) {
+        $process.CloseMainWindow() | Out-Null
+        $null = $process.WaitForExit(5000)
+    }
+}
