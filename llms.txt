@@ -6,6 +6,7 @@
 
 - [Project README](README.md): Installation, commands, and verification.
 - [Fluent 2 Compact guide](docs/fluent2-compact.md): Versioned APIs, density, virtual rows, and frame wakeups.
+- [Fluent 2 Compact 가이드](docs/fluent2-compact.ko.md): 버전에 맞는 API, 행 간격, 가상 목록, 스캔 결과 갱신.
 - [Scan contract](docs/research.md): Evidence, metrics, and implementation limits.
 
 ## Source

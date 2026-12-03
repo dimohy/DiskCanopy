@@ -2,7 +2,7 @@
 
 DiskCanopy는 [Duxel](https://github.com/dimohy/Duxel/tree/v0.4.4)과 Fluent 2로 만든 Windows 디스크 사용량 분석기입니다. 드라이브나 폴더를 스캔해 파일의 논리 크기와 디스크 점유 크기를 비교하고, 공간을 많이 쓰는 하위 폴더를 열어 볼 수 있습니다. 기본은 촘촘한 Compact 모드이며 도구 모음에서 여유 있는 간격으로 바꿀 수 있습니다.
 
-[English](README.md) · [에이전트용 Fluent 2 가이드](docs/fluent2-compact.md) · [TreeSize 조사와 스캔 범위](docs/research.md)
+[English](README.md) · [에이전트용 Fluent 2 가이드](docs/fluent2-compact.ko.md) · [TreeSize 조사와 스캔 범위](docs/research.md)
 
 ![시험 데이터를 연 DiskCanopy Compact 화면](docs/diskcanopy.png)
 
