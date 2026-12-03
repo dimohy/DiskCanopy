@@ -2,22 +2,31 @@
 
 [DiskCanopy](../README.md) is a runnable Windows example using public Duxel 0.4.4 packages. Use its [project file](../DiskCanopy.csproj), [entry point](../Program.cs), and [dashboard](../DiskDashboard.cs) together. The package version determines where the Fluent APIs live. The 0.4.4 runtime supplies the `Duxel.Core.Fluent` factories. Check the [matching source tag](https://github.com/dimohy/Duxel/tree/v0.4.4) before adopting signatures from another version.
 
+[한국어](fluent2-compact.ko.md)
+
 ## Choose density by area
 
 Use normal-size Fluent commands for the main toolbar. Use `Fluent.Text(Text.Caption1, …)` for dense data and `Fluent.Text(Text.Title2, …)` for the page heading. The example uses 26 px rows for Compact and 34 px rows for comfortable. The source sets the virtual row extent and the name button's height from that selection.
 
+To try the pattern in a small app, use the SDK and references in [DiskCanopy.csproj](../DiskCanopy.csproj) and put this in `Program.cs`.
+
 ```csharp
+using Duxel.App;
+using Duxel.Core;
+using Duxel.Windows.App;
+
+var message = "Ready";
 var title = Fluent.Text(Text.Title2, "Workspace");
-var label = Fluent.Text(Text.Caption1, "Updated just now");
-var open = Fluent.Button("Open folder", PickFolder);
+var label = Fluent.Text(Text.Caption1, () => message);
+var refresh = Fluent.Button("Refresh", () => message = "Updated just now");
 var actions = Dux.Row(new(Spacing: 8, CrossAxisAlignment: UiCrossAxisAlignment.Center),
-    open, label);
+    refresh, label);
 var body = Dux.Column(new(Spacing: 6, MainAxisSize: UiMainAxisSize.Min),
     title, actions);
 DuxelWindowsApp.Run(DuxelApp.Options(body, title: "Workspace", width: 800, height: 500));
 ```
 
-The example requires `using Duxel.App;`, `using Duxel.Core;`, and `using Duxel.Windows.App;`. Supply an `Action PickFolder` for the open command. [DiskDashboard.PickFolder](../DiskDashboard.cs) shows the complete folder picker wired to the running session. For a different palette leave `Design` and `Theme` at their host defaults first and test the system light, dark, and contrast settings.
+[DiskDashboard.PickFolder](../DiskDashboard.cs) shows how to add a native folder picker to the running session. Start with the host's `Design` and `Theme` defaults, then check the system light, dark, and contrast settings before overriding theme roles.
 
 ## Realize only the visible rows
 
