@@ -2,7 +2,7 @@
 
 [DiskCanopy](../README.md) · [한국어](fluent2-compact.ko.md)
 
-The [project](../DiskCanopy.csproj) builds against Duxel 0.4.773 source. Use the checkout resolved by `DuxelRoot` to verify signatures. The app consumes `Duxel.Fluent2` and passes both Fluent icon maps to the source generator. [Program.cs](../Program.cs) chooses the initial design, the window icon and a minimum size of 930 × 680.
+The [project](../DiskCanopy.csproj) restores Duxel 0.4.773 from NuGet. Check signatures against the [matching source](https://github.com/dimohy/Duxel/tree/v0.4.773/src). The icons and widgets come from `Duxel.Fluent2`. [Program.cs](../Program.cs) chooses the initial design, the window icon and a minimum size of 930 × 680.
 
 ## Use a single density preset
 
@@ -24,7 +24,11 @@ The [project](../DiskCanopy.csproj) builds against Duxel 0.4.773 source. Use the
 
 ## Keep the view responsive
 
-[The scanner](../DiskScan.cs) reports progress at intervals and wakes the UI on completion. [Drive selection](../DiskDashboard.Drives.cs) queues a new root if a scan is running. The old result cannot overwrite the next selection. [The treemap layout](../Treemap.cs) keeps the largest weights per group and aggregates the rest. Resizing reuses the ranking. [The map renderer](../DiskDashboard.Map.cs) uses the same traversal order for depth and picking. The back stack keeps filters, measures, row offsets and the camera.
+[The scanner](../DiskScan.cs) maintains a [separate two-level preview](../ScanPreview.cs). [The render thread](../DiskDashboard.Scan.cs) takes the newest snapshot for all three views, leaving the readers’ child lists private. [Drive selection](../DiskDashboard.Drives.cs) queues the next root until the previous scan stops. The [status bar](../DiskDashboard.Chrome.cs) shows elapsed time and the last folder reported. The version sits beside the app name in the title bar, leaving room for the author and license below.
+
+Paint each row’s share in faint gray from the left edge before drawing indentation, icons and text. Divide by the direct parent’s total in the tree and by the filtered total in the table. Skip the fill when the total is zero or Windows forces high-contrast colors.
+
+[The treemap](../Treemap.cs) keeps the largest weights per group and aggregates the rest. Resizing reuses the ranking. A single scale stays constant as the camera turns. [Wheel events over the map](../DiskDashboard.Map.cs) zoom at the pointer in 3D and navigate folders in 2D. The same drawing order determines which tile is under the pointer. Going back restores filters, measures, scroll offsets, camera angle and zoom.
 
 [The theme toggle](../DiskDashboard.Theme.cs) binds one `UiToggle` to an enum. A moon means Dark, a sun means Light and a monitor means System. Keep the choice separate from the displayed colors. Read `ui.SystemColorScheme` when following the host. Compare the requested style first, then pass the button center to `UiThemeTransition` only if the colors change. Switching from System to an identical Dark choice still updates the icon. Forced colors and reduced motion take priority.
 
@@ -33,10 +37,14 @@ The [project](../DiskCanopy.csproj) builds against Duxel 0.4.773 source. Use the
 Run the [verification commands](../README.md#verify) first. The [input checks](../tests/DiskCanopy.Checks/Contracts.cs) exercise both densities at 100%, 125% and 150%, including drive changes and simulated Windows color preferences. Use the [window harness](../tests/DiskCanopy.Checks/Program.cs) to capture its own Vulkan window on the interactive desktop.
 
 ```powershell
-dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/compact.png 1400 880 --system
-dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/standard.png 1400 880 --standard --light
+dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/compact.png 1400 880 --sample --frame
+dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/standard.png 1400 880 --standard --light --sample --frame
+dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/3d.png 1400 880 --3d --sample --frame
+dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/preview.png 1400 880 --scanning --sample --frame
 dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/narrow.png 930 680 --standard --3d --light
 dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/transition.png 1400 880 --cycle
 ```
 
 The last command requests a transition after the first frame. Capture timing depends on the compositor and motion settings. Check that the new colors spread from the far-right icon. Inspect the narrow view for truncated commands and compare the tree and map with their headers. Use `--maximized` to inspect a wide screen. Keep `--welcome` and `--drives` captures private if they contain local volume labels.
+
+`--sample` reads the demo files and displays their root as `C:\Example\demo`. `--frame` includes the title bar. `--scanning` holds one intermediate snapshot for inspection. Use `--waiting` to check the delayed-update message.

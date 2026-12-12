@@ -33,14 +33,16 @@ internal sealed class DiskEntry(long id, string name, DiskEntry? parent, bool is
     }
 }
 
-internal readonly record struct ScanProgress(long Files, long Folders, long Bytes, int Errors);
 internal sealed record ScanIssue(string Path, string Reason);
 internal sealed record ScanResult(DiskEntry Root, bool Cancelled, bool RootReadable, long SkippedLinks,
     int ErrorCount, ScanIssue[] Issues, TimeSpan Elapsed);
 
 internal static class DiskScan
 {
-    internal static ScanResult Run(string path, CancellationToken stop, Action<ScanProgress>? progress = null)
+    internal static ScanResult Run(string path, CancellationToken stop, Action<ScanProgress>? progress = null) =>
+        Run(path, stop, progress, TimeSpan.FromMilliseconds(200));
+
+    internal static ScanResult Run(string path, CancellationToken stop, Action<ScanProgress>? progress, TimeSpan reportInterval)
     {
         var rootPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         if (rootPath.StartsWith(@"\\.\", StringComparison.Ordinal) ||
@@ -51,11 +53,12 @@ internal static class DiskScan
         // A single worker owns a directory's child list. Only work distribution and
         // throttled progress are shared. No locks or filesystem calls per file.
         var workers = Math.Clamp(Environment.ProcessorCount, 2, 8);
-        var pending = new Stack<(string Path, DiskEntry Directory)>();
-        pending.Push((rootPath, root));
+        var preview = progress == null ? null : new ScanPreview(rootPath);
+        var pending = new Stack<(string Path, DiskEntry Directory, ScanPreview? Branch)>();
+        pending.Push((rootPath, root, preview));
         var directories = new List<DiskEntry>();
         var issues = new List<ScanIssue>(16);
-        long skipped = 0, files = 0, folders = 0, bytes = 0, nextId = 0;
+        long skipped = 0, nextId = 0;
         int errors = 0, active = 0;
         var rootReadable = false;
         var faulted = false;
@@ -69,7 +72,7 @@ internal static class DiskScan
             {
                 while (true)
                 {
-                    (string Path, DiskEntry Directory) job;
+                    (string Path, DiskEntry Directory, ScanPreview? Branch) job;
                     lock (pending)
                     {
                         while (pending.Count == 0 && active != 0 && !faulted && !stop.IsCancellationRequested)
@@ -80,20 +83,18 @@ internal static class DiskScan
                         directories.Add(job.Directory);
                     }
 
-                    var (folderPath, folder) = job;
+                    var (folderPath, folder, branch) = job;
                     discovered.Clear();
-                    long localFiles = 0, localBytes = 0, links = 0;
-                    long id = 0;
+                    long links = 0, id = 0;
+                    ScanPreview.Counts reported = default;
                     void Publish()
                     {
-                        files += localFiles;
-                        bytes += localBytes;
-                        localFiles = localBytes = 0;
-                        if (progress is not null && Stopwatch.GetElapsedTime(start) >= nextReport)
-                        {
-                            nextReport = Stopwatch.GetElapsedTime(start) + TimeSpan.FromMilliseconds(100);
-                            progress(new(files, folders, bytes, errors));
-                        }
+                        if (branch is null) return;
+                        branch.Record(folder, ref reported);
+                        var elapsed = Stopwatch.GetElapsedTime(start);
+                        if (elapsed < nextReport) return;
+                        nextReport = elapsed + reportInterval;
+                        progress!(new(preview!.Snapshot(), folderPath, errors));
                     }
 
                     try
@@ -121,10 +122,9 @@ internal static class DiskScan
                                 folder.FileCount++;
                                 folder.LogicalBytes += child.LogicalBytes = size;
                                 folder.AllocatedBytes += child.AllocatedBytes = allocated;
-                                localBytes += size;
-                                if (++localFiles == 2048 && progress is not null)
-                                    lock (pending) Publish();
                             }
+                            if (branch is not null && (folder.Children.Count & 511) == 0)
+                                lock (pending) Publish();
                         });
                         if (folder == root)
                             rootReadable = true;
@@ -140,12 +140,11 @@ internal static class DiskScan
                     }
                     lock (pending)
                     {
-                        foreach (var child in discovered)
-                            pending.Push(child);
-                        skipped += links;
-                        folders += discovered.Count;
-                        active--;
                         Publish();
+                        foreach (var child in discovered)
+                            pending.Push((child.Path, child.Directory, branch?.ForChild(child.Directory)));
+                        skipped += links;
+                        active--;
                         if (discovered.Count > 0 || active == 0 || stop.IsCancellationRequested)
                             Monitor.PulseAll(pending);
                     }
@@ -174,6 +173,8 @@ internal static class DiskScan
                 TaskCreationOptions.LongRunning, TaskScheduler.Default);
         Task.WhenAll(readers).GetAwaiter().GetResult();
 
+        progress?.Invoke(new(preview!.Snapshot(), rootPath, errors, Finalizing: true));
+
         // Every parent was dequeued before its children, even on cancellation.
         for (int i = directories.Count - 1; i > 0; --i)
         {
@@ -185,7 +186,6 @@ internal static class DiskScan
             parent.AllocatedBytes += entry.AllocatedBytes;
         }
 
-        progress?.Invoke(new(files, folders, bytes, errors));
         return new(root, stop.IsCancellationRequested, rootReadable, skipped, errors, [.. issues],
             Stopwatch.GetElapsedTime(start));
     }

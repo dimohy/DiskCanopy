@@ -1,12 +1,13 @@
-param([Parameter(Mandatory)][string]$Folder, [string]$Configuration = 'Release')
+param([Parameter(Mandatory)][string]$Folder, [string]$Configuration = 'Release', [string]$Executable)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase
 $project = Split-Path $PSScriptRoot
-$app = Join-Path $project "bin/$Configuration/net10.0-windows/DiskCanopy.exe"
+$app = if ($Executable) { (Resolve-Path -LiteralPath $Executable).Path }
+    else { Join-Path $project "bin/$Configuration/net10.0-windows/DiskCanopy.exe" }
 $folderPath = (Resolve-Path -LiteralPath $Folder).Path
 $logRoot = Join-Path $project 'artifacts/window-test'
 New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
-$process = Start-Process -FilePath $app -ArgumentList ('"' + $folderPath + '"') -WorkingDirectory $project -PassThru `
+$process = Start-Process -FilePath $app -ArgumentList ('"' + $folderPath + '"') -WorkingDirectory (Split-Path $app) -PassThru `
     -RedirectStandardError (Join-Path $logRoot 'errors.log') -RedirectStandardOutput (Join-Path $logRoot 'output.log')
 
 function Wait-For([scriptblock]$Probe, [string]$Description) {
@@ -45,6 +46,10 @@ try {
             [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
         }
     } 'the window'
+    $version = (Get-Item -LiteralPath $app).VersionInfo.ProductVersion.Split('+')[0]
+    $null = Wait-For { $window.Current.Name -eq "DiskCanopy v$version" } 'version in the native title bar'
+    $credit = Wait-For { Find-Element 'Made by dimohy   ·   Apache 2.0' } 'author and license'
+    if ($credit.Current.BoundingRectangle.Right -ge $window.Current.BoundingRectangle.Right) { throw 'License clipped.' }
     $table = Wait-For { Find-Element 'Folder contents' } 'the file table'
     $outline = Wait-For { Find-Element 'Folder outline' } 'the folder outline'
     $null = Wait-For { Find-Element 'Alpha' $table } 'Alpha in the table'
@@ -73,11 +78,13 @@ try {
     $null = Wait-For { Find-Element 'Alpha' $table } 'return to the parent folder'
     Invoke-Control (Find-Element 'Scan')
     $null = Wait-For { Find-Element 'Beta' $table } 'rescan results'
-    'Windows UI checks passed. Compact 26 px, standard 34 px, expand, collapse, open folder, select file, filter, parent, rescan.'
+    "Windows UI checks passed. v$version, Compact 26 px, standard 34 px, expand, collapse, open folder, select file, filter, parent, rescan."
 }
 finally {
     if (-not $process.HasExited) {
         $process.CloseMainWindow() | Out-Null
-        $null = $process.WaitForExit(5000)
+        if (-not $process.WaitForExit(5000)) { throw "DiskCanopy did not exit." }
     }
 }
+
+if ($process.ExitCode -ne 0) { throw "DiskCanopy exited with $($process.ExitCode)." }

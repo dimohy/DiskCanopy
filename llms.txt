@@ -1,21 +1,22 @@
 # DiskCanopy
 
-> Read-only disk usage explorer for Windows. The app uses Duxel Fluent 2 in Compact and Standard densities.
+> Read-only disk usage explorer for Windows. The app uses [Duxel](https://github.com/dimohy/Duxel) Fluent 2 in Compact and Standard densities.
 
 ## Read first
 
 - [English guide](README.md) · [한국어 사용법](README.ko.md)
 - [Fluent 2 implementation](docs/fluent2-compact.md) · [화면 구현과 검증](docs/fluent2-compact.ko.md)
 - [Counting rules and performance measurements](docs/research.md)
-- [Contributor instructions](AGENTS.md) · [SDK](global.json) · [Duxel source references](DiskCanopy.csproj)
+- [Contributor instructions](AGENTS.md) · [SDK](global.json) · [Version and Duxel package references](DiskCanopy.csproj)
 
 ## Follow the data
 
 - [Program.cs](Program.cs) selects CLI or window mode and the initial theme.
 - [WindowsDirectory.cs](WindowsDirectory.cs) obtains directory metadata. [DiskScan.cs](DiskScan.cs) schedules readers and rolls up directory totals.
-- [DiskDashboard.cs](DiskDashboard.cs) applies results, owns navigation history and updates the two virtual lists.
+- [ScanPreview.cs](ScanPreview.cs) accumulates changes from readers. [DiskDashboard.Scan.cs](DiskDashboard.Scan.cs) takes the latest snapshot, detects slow updates and handles cancellation and queued drive changes.
+- [DiskDashboard.cs](DiskDashboard.cs) draws proportional backgrounds, owns navigation history and updates the two virtual lists.
 - [CanopyLayout.cs](CanopyLayout.cs) returns the pane rectangles. [RowNamePresentation.cs](RowNamePresentation.cs) draws the outline and table names. [DisplayText.cs](DisplayText.cs) handles unsupported glyphs.
-- [Treemap.cs](Treemap.cs) partitions the data. [DiskDashboard.Map.cs](DiskDashboard.Map.cs) renders 2D and 3D tiles and resolves pointer input.
+- [Treemap.cs](Treemap.cs) partitions the data and projects the 3D camera at a uniform scale. [DiskDashboard.Map.cs](DiskDashboard.Map.cs) renders 2D and 3D tiles and resolves pointer input.
 
 ## Find a command
 
@@ -25,5 +26,6 @@
 ## Reproduce a result
 
 - [Synthetic folders](tests/New-Demo.ps1) · [CLI assertions](tests/Test-Scan.ps1) · [Real window test](tests/Test-Window.ps1)
-- [Layout, input and scan tests](tests/DiskCanopy.Checks/Contracts.cs) · [Native screenshots](tests/DiskCanopy.Checks/Program.cs)
+- [Layout, input and scan tests](tests/DiskCanopy.Checks/Contracts.cs) · [Intermediate and final counts](tests/DiskCanopy.Checks/PreviewChecks.cs) · [Native screenshots](tests/DiskCanopy.Checks/Program.cs)
+- [Windows package steps](README.md#create-the-windows-release) · [NativeAOT, UPX and ZIP](scripts/New-WindowsRelease.ps1) · [Native lock](packages.native.lock.json)
 - [Apache 2.0](LICENSE) · [Distribution notice](NOTICE) · [Third-party notices](THIRD-PARTY-NOTICES.txt)

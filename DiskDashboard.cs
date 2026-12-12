@@ -30,13 +30,12 @@ internal sealed partial class DiskDashboard : IDisposable
     private readonly UiVirtualList<Rows> _table;
     private readonly Rows _treeRows;
     private readonly Rows _tableRows;
-    private readonly HashSet<DiskEntry> _expanded = [];
+    private readonly HashSet<long> _expanded = [];
     private Task<ScanResult>? _scanTask;
     private Task<IReadOnlyList<string>>? _pickerTask;
     private CancellationTokenSource? _stop;
     private ScanResult? _result;
     private DiskEntry? _folder;
-    private ProgressReading? _progress;
     private DiskEntry? _navigateTo;
     private DiskEntry? _toggleNode;
     private bool _compact;
@@ -52,7 +51,8 @@ internal sealed partial class DiskDashboard : IDisposable
     private Treemap? _map;
     private UiRect _mapBounds;
     private bool _in3D;
-    private float _angle = .54f, _pitch = .56f;
+    private float _angle = MapCamera.DefaultAngle, _pitch = MapCamera.DefaultPitch;
+    private MapZoom _zoom = MapZoom.Default;
     private UiVector2 _press;
     private float _startAngle, _startPitch;
     private bool _dragged;
@@ -60,14 +60,16 @@ internal sealed partial class DiskDashboard : IDisposable
     private string _hoverText = "";
 
     internal DiskEntry? CurrentFolder => _folder;
-    internal (float Angle, float Pitch)? Camera => _in3D ? (_angle, _pitch) : null;
+    internal (float Angle, float Pitch, MapZoom Zoom)? Camera => _in3D ? (_angle, _pitch, _zoom) : null;
+    internal long VisibleWeight => _map?.Total ?? 0;
     internal string Filter => _query;
     internal double TableOffset => _table.Offset;
     public IUiView View { get; }
 
     public DiskDashboard(string? initialPath, bool compact = true, bool spatial = false, ThemeMode mode = ThemeMode.System,
-        Func<IReadOnlyList<Volume>>? readDrives = null, ScanReader? scan = null)
+        Func<IReadOnlyList<Volume>>? readDrives = null, ScanReader? scan = null, TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _compact = compact;
         _in3D = spatial;
         Mode = mode;
@@ -111,7 +113,7 @@ internal sealed partial class DiskDashboard : IDisposable
         var available = ui.GetContentRegionAvail();
         var content = new UiRect(pos.X, pos.Y, available.X, available.Y);
         var layout = Layout = CanopyLayout.Create(ui, content, size, _folder != null,
-            ref _treeFraction, ref _mapFraction, _details);
+            ref _treeFraction, ref _mapFraction, _details, IsScanning);
         ui.PushStyleVar(UiStyleVar.ItemSpacing, new UiVector2(0, 0));
         try
         {
@@ -186,117 +188,6 @@ internal sealed partial class DiskDashboard : IDisposable
         WakeWhenFinished(_pickerTask);
     }
 
-    private void StartScan(string rawPath)
-    {
-        if (_scanTask is not null || string.IsNullOrWhiteSpace(rawPath))
-            return;
-        string path;
-        try
-        {
-            path = Path.GetFullPath(rawPath.Trim());
-        }
-        catch (ArgumentException ex)
-        {
-            _statusText = ex.Message;
-            return;
-        }
-        catch (NotSupportedException ex)
-        {
-            _statusText = ex.Message;
-            return;
-        }
-
-        _editing = false;
-        _location.Value = path;
-        _statusText = "Scanning folder…";
-        _selectedText = "";
-        _progress = null;
-        _stop = new CancellationTokenSource();
-        var token = _stop.Token;
-        _scanTask = Task.Run(() => _scan(path, token, value =>
-        {
-            Volatile.Write(ref _progress, new ProgressReading(value));
-            DuxelApp.RequestFrame();
-        }));
-        WakeWhenFinished(_scanTask);
-    }
-
-    private static void WakeWhenFinished(Task task) =>
-        _ = task.ContinueWith(_ => DuxelApp.RequestFrame(), CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-
-    private void CancelScan()
-    {
-        _pendingDrive = null;
-        _stop?.Cancel();
-        _statusText = "Stopping scan…";
-    }
-
-    private void CompleteBackgroundWork()
-    {
-        UpdateDrives();
-        if (_pickerTask is { IsCompleted: true } picker)
-        {
-            _pickerTask = null;
-            if (picker.IsCompletedSuccessfully && picker.Result.Count != 0)
-                StartScan(picker.Result[0]);
-            else if (picker.Exception is { } error)
-                _statusText = error.GetBaseException().Message;
-        }
-
-        if (_scanTask is not { } task)
-            return;
-        if (!task.IsCompleted)
-        {
-            if (_stop?.IsCancellationRequested != true && Volatile.Read(ref _progress) is { Value: var reading })
-                _statusText = $"Scanning   ·   {reading.Files:N0} files   ·   {reading.Folders:N0} folders   ·   {Bytes(reading.Bytes)} file size";
-            return;
-        }
-
-        _scanTask = null;
-        _stop?.Dispose();
-        _stop = null;
-        if (_pendingDrive is { } path)
-        {
-            _pendingDrive = null;
-            if (task.Exception is { } failure)
-                Console.Error.WriteLine(failure.GetBaseException().Message);
-            StartScan(path);
-            return;
-        }
-        if (!task.IsCompletedSuccessfully)
-        {
-            _statusText = task.Exception?.GetBaseException().Message ?? "The scan ended before finishing.";
-            return;
-        }
-
-        var result = task.Result;
-        if (!result.RootReadable && !result.Cancelled)
-        {
-            _statusText = result.Issues.Length == 0
-                ? "The selected folder could not be read."
-                : result.Issues[0].Reason;
-            return;
-        }
-
-        _history.Clear();
-        _hoverText = "";
-        _restore = null;
-        _toggleNode = null;
-        _tree.Offset = 0;
-        _result = result;
-        _treeRows.Generation++;
-        _tableRows.Generation++;
-        _expanded.Clear();
-        _expanded.Add(result.Root);
-        _query = "";
-        _navigateTo = result.Root;
-        _statusText = (result.Cancelled ? "Stopped · Showing partial results" : "Scan finished") +
-            $"   ·   {result.Elapsed.TotalSeconds:0.00} s   ·   {result.ErrorCount:N0} unreadable folders   ·   {result.SkippedLinks:N0} links skipped";
-        if (result.Issues.Length != 0)
-            _statusText += "   ·   " + result.Issues[0].Reason;
-    }
-
     private void ApplyNavigation()
     {
         if (_navigateTo is { } next)
@@ -307,8 +198,8 @@ internal sealed partial class DiskDashboard : IDisposable
             _selectedText = "";
             _query = _restore?.Query ?? "";
             for (var parent = next.Parent; parent is not null; parent = parent.Parent)
-                _expanded.Add(parent);
-            _expanded.Add(next);
+                _expanded.Add(parent.Id);
+            _expanded.Add(next.Id);
             _revealSelection = true;
             _headingText = DisplayText.Safe(next.FullPath);
 
@@ -318,8 +209,8 @@ internal sealed partial class DiskDashboard : IDisposable
         if (_toggleNode is { } toggle)
         {
             _toggleNode = null;
-            if (!_expanded.Add(toggle))
-                _expanded.Remove(toggle);
+            if (!_expanded.Add(toggle.Id))
+                _expanded.Remove(toggle.Id);
             _needsOutline = true;
         }
 
@@ -333,13 +224,13 @@ internal sealed partial class DiskDashboard : IDisposable
                 entry.Name.Contains(_query, StringComparison.OrdinalIgnoreCase));
             _tableRows.Items = Sorted(visible).Select(entry => new ProjectedRow(entry, 0)).ToArray();
             _table.ItemCount = _tableRows.Items.Length;
-            _table.Offset = 0;
+            if (!IsScanning) _table.Offset = 0;
             _table.Refresh();
         }
         if (_needsOutline)
         {
             _needsOutline = false;
-            RefreshOutline(_result!.Root);
+            RefreshOutline(_result?.Root ?? _folder);
         }
         if (_needsChart)
         {
@@ -348,7 +239,7 @@ internal sealed partial class DiskDashboard : IDisposable
             _hot = null;
             var measure = _metric == Metric.Files ? "files" : _metric == Metric.Logical ? "file size" : "allocated";
             _visibleTotal = _query.Length == 0 ? Value(_folder, _metric) : _tableRows.Items.Sum(row => Value(row.Entry, _metric));
-            _mapSummary = $"{MeasureLabel(_visibleTotal)} {measure}    ·    {_tableRows.Items.Length:N0} items" +
+            _mapSummary = (IsScanning ? "Preview    ·    " : "") + $"{MeasureLabel(_visibleTotal)} {measure}    ·    {_tableRows.Items.Length:N0} items" +
                 (_query.Length > 0 ? "    ·    filtered" : "");
         }
     }
@@ -361,7 +252,7 @@ internal sealed partial class DiskDashboard : IDisposable
         while (pending.TryPop(out var row))
         {
             outline.Add(row);
-            if (_expanded.Contains(row.Entry))
+            if (_expanded.Contains(row.Entry.Id))
                 foreach (var child in Sorted(row.Entry.Children!.Where(entry => entry.IsDirectory)).Reverse())
                     pending.Push(new(child, row.Depth + 1));
         }
@@ -371,15 +262,16 @@ internal sealed partial class DiskDashboard : IDisposable
     }
 
     private sealed record NavigationState(DiskEntry Folder, string Query, double TreeRow, double TableRow,
-        Metric Metric, bool Spatial, float Angle, float Pitch);
+        Metric Metric, bool Spatial, float Angle, float Pitch, MapZoom Zoom);
 
     private void Navigate(DiskEntry? entry)
     {
-        if (entry == null || entry == _folder || _navigateTo != null) return;
+        if (IsScanning || entry == null || entry == _folder || _navigateTo != null) return;
         if (_folder != null)
         {
             int row = Density.RowHeight;
-            _history.Push(new(_folder, _query, _tree.Offset / row, _table.Offset / row, _metric, _in3D, _angle, _pitch));
+            _history.Push(new(_folder, _query, _tree.Offset / row, _table.Offset / row, _metric, _in3D, _angle, _pitch, _zoom));
+            _zoom = MapZoom.Default;
         }
         _navigateTo = entry;
         DuxelApp.RequestFrame();
@@ -396,6 +288,7 @@ internal sealed partial class DiskDashboard : IDisposable
             _in3D = previous.Spatial;
             _angle = previous.Angle;
             _pitch = previous.Pitch;
+            _zoom = previous.Zoom;
         }
         else _navigateTo = _folder?.Parent;
         DuxelApp.RequestFrame();
@@ -415,6 +308,7 @@ internal sealed partial class DiskDashboard : IDisposable
 
     private void Activate(DiskEntry entry)
     {
+        if (IsScanning) return;
         if (entry.IsDirectory)
             Navigate(entry);
         else
@@ -458,9 +352,10 @@ internal sealed partial class DiskDashboard : IDisposable
         _driveMenu?.Dispose();
         foreach (var drive in _drives) drive.Button.Dispose();
         _selectionInfo.Dispose();
+        _activity.Dispose();
+        _credit.Dispose();
     }
 
-    private sealed record ProgressReading(ScanProgress Value);
     private readonly record struct ProjectedRow(DiskEntry Entry, int Depth);
     private static UiWidget Right(UiWidget value, float width) =>
         Dux.SizedBox(Dux.Align(value, new UiAlignment(1, 0), heightFactor: 1), width: width);
@@ -470,6 +365,9 @@ internal sealed partial class DiskDashboard : IDisposable
             Dux.Expanded(name), Right(allocated, 100), Right(logical, 98),
             Right(count, 70), Right(share, 68));
 
+    private bool CanExpand(DiskEntry entry) => entry.FolderCount > 0 &&
+        (!IsScanning || entry.Children!.Any(child => child.IsDirectory));
+
     private sealed class Rows(DiskDashboard owner, bool outline) : IUiVirtualListSource
     {
         public ProjectedRow[] Items { get; set; } = [];
@@ -478,13 +376,16 @@ internal sealed partial class DiskDashboard : IDisposable
         {
             var entry = Items[index].Entry;
             return string.Create(CultureInfo.InvariantCulture,
-                $"{Generation}:{entry.Id}:{owner._compact}:{outline && owner._expanded.Contains(entry)}:{entry == owner._folder}");
+                $"{Generation}:{entry.Id}:{owner._compact}:{outline && owner._expanded.Contains(entry.Id)}:{entry == owner._folder}:{outline && owner.CanExpand(entry)}");
         }
         public UiWidget Create(int index) => owner._compact
             ? new Row<UiFluentType200>(owner, outline, Items[index])
             : new Row<UiFluentType300>(owner, outline, Items[index]);
         public void Bind(UiWidget widget, int index) => ((IRow)widget).Item = Items[index];
     }
+
+    internal static double UsageShare(long value, long total) =>
+        total > 0 ? Math.Clamp((double)value / total, 0, 1) : 0;
 
     private interface IRow { ProjectedRow Item { set; } }
 
@@ -500,12 +401,13 @@ internal sealed partial class DiskDashboard : IDisposable
         private string _logical = "";
         private string _count = "";
         private string _share = "";
+        private double _fraction;
 
         public Row(DiskDashboard owner, bool outline, ProjectedRow item)
         {
             _owner = owner;
             var entry = item.Entry;
-            bool open = outline && owner._expanded.Contains(entry);
+            bool open = outline && owner._expanded.Contains(entry.Id);
             bool selected = entry == owner._folder;
             var symbol = !entry.IsDirectory ? RowSymbols.File :
                 entry.Parent == null && Path.GetPathRoot(entry.Name) == entry.Name ?
@@ -519,7 +421,7 @@ internal sealed partial class DiskDashboard : IDisposable
             if (outline)
             {
                 _indent = Dux.SizedBox(width: 0);
-                if (entry.FolderCount > 0)
+                if (owner.CanExpand(entry))
                     _toggle = new("", () => { _owner._toggleNode = _item.Entry; DuxelApp.RequestFrame(); })
                     {
                         Content = new(open ? RowSymbols.Open : RowSymbols.Closed, IconOnly: true),
@@ -551,18 +453,32 @@ internal sealed partial class DiskDashboard : IDisposable
                     _indent.Options = new(Math.Min(value.Depth * _owner.Density.TreeIndent, 72), null);
                 if (_toggle is not null)
                 {
-                    var expanded = _owner._expanded.Contains(entry);
+                    var expanded = _owner._expanded.Contains(entry.Id);
                     _toggle.AccessibleName = (expanded ? "Collapse " : "Expand ") + name;
                 }
                 var metric = _owner._metric;
-                var ratioMetric = metric == Metric.Name ? Metric.Allocated : metric;
-                var denominator = _owner._visibleTotal;
-                var percent = denominator == 0 ? 0 : (double)Value(entry, ratioMetric) / denominator;
+                var total = _indent is null ? _owner._visibleTotal : Value(entry.Parent ?? entry, metric);
+                _fraction = UsageShare(Value(entry, metric), total);
                 _allocated = _indent is null ? Bytes(entry.AllocatedBytes) : _owner.MeasureLabel(Value(entry, metric));
                 _logical = Bytes(entry.LogicalBytes);
                 _count = entry.FileCount.ToString("N0", CultureInfo.CurrentCulture);
-                _share = percent.ToString("P1", CultureInfo.CurrentCulture);
+                _share = _fraction.ToString("P1", CultureInfo.CurrentCulture);
             }
+        }
+
+        protected override void RenderContent(UiImmediateContext ui)
+        {
+            // Paint behind the entire row before indentation, icons and interaction states.
+            var theme = ui.GetStyle();
+            if (_fraction > 0 && theme.ForcedColors is null)
+            {
+                var pos = ui.GetCursorScreenPos();
+                float width = (float)(ui.GetContentRegionAvail().X * _fraction);
+                var fill = theme.FluentColorScheme == UiFluentColorScheme.Dark
+                    ? new UiColor(255, 255, 255, 28) : new UiColor(0, 0, 0, 20);
+                ui.GetWindowDrawList().AddRectFilled(new(pos.X, pos.Y + 1, width, _owner.Density.RowHeight - 2), fill);
+            }
+            base.RenderContent(ui);
         }
 
         protected override IUiView Build(UiBuildContext context) => context.Child("row", () => _layout);

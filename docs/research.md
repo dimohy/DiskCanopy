@@ -13,9 +13,15 @@ On the local NTFS comparison fixture, TreeSize showed three files and 160.0 KB a
 - Directory and file reparse entries are skipped and counted. A selected root that is itself a reparse point is rejected. A concurrent rename or write may affect results because the scan is live. The app reports unreadable directories and shows partial results if cancelled.
 - Every scanned file and directory is represented in the scan result. The number of UI widgets is bounded by the visible rows and overscan. DiskCanopy uses the directory-query route for all scans. Whole-volume MFT scanning, shell extensions, and file deletion are outside this version's scope.
 
+## Live preview
+
+The window asks for updates while the CLI reads the final result only. [ScanPreview](../ScanPreview.cs) counts deltas as each reader completes a batch of 512 entries or finishes a folder. It keeps up to 192 individual folders and 64 files at the root, then up to 16 folders and eight files under each of those folders. Extra entries contribute to grouped totals and deeper entries to their visible ancestors. The preview limits do not restrict the final tree.
+
+The scanner sends detached snapshots about 200 ms apart when there is new data. [The dashboard](../DiskDashboard.Scan.cs) consumes the newest snapshot and shows a delay after two seconds without an update. The full tree becomes available once the workers stop and the reverse roll-up finishes. [Preview checks](../tests/DiskCanopy.Checks/PreviewChecks.cs) compare the last snapshot with final totals and exercise groups that exceed both limits.
+
 ## Local scan comparison
 
-This comparison covers two DiskCanopy builds scanning the same development folder on Windows. It uses the elapsed time reported by `--scan` with the filesystem cache warm. The timer includes discovery and roll-up and stops before JSON serialization. The order was parallel, earlier, earlier, parallel, parallel, earlier.
+This historical comparison predates the v0.4 live preview. It covers two DiskCanopy builds scanning the same development folder on Windows. It uses the elapsed time reported by `--scan` with the filesystem cache warm. The timer includes discovery and roll-up and stops before JSON serialization. The order was parallel, earlier, earlier, parallel, parallel, earlier.
 
 | Scanner | Three readings in milliseconds | Median |
 | --- | --- | ---: |

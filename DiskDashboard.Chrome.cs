@@ -1,11 +1,17 @@
+using System.Reflection;
 using Duxel.Fluent2;
-using Duxel.App;
 using Duxel.Core;
 
 namespace DiskCanopy;
 
 internal sealed partial class DiskDashboard
 {
+    internal static readonly string VersionLabel = "v" + typeof(DiskDashboard).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
+    internal static string WindowTitle => $"DiskCanopy {VersionLabel}";
+    internal const string Credit = "Made by dimohy   ·   Apache 2.0";
+    private readonly UiWidget _credit = Fluent.Text(Text.Caption1, Credit);
+
     private static UiColor Divider(UiImmediateContext ui)
     {
         var theme = ui.GetStyle();
@@ -58,9 +64,9 @@ internal sealed partial class DiskDashboard
             Label(ui, _metric switch { Metric.Files => "Files", Metric.Logical => "Size", _ => "Allocated" },
                 new(tree.X + tree.Width - 110, layout.ColumnTop, 101, d.HeaderHeight), sub, true);
             draw.AddRectFilled(new(tree.X, tree.Y - 1, tree.Width, 1), divider);
-            var caption = _in3D ? "3D treemap" : "Treemap";
-            Label(ui, caption, new(map.X + 4, layout.ColumnTop, 120, d.HeaderHeight), fg);
-            Label(ui, _mapSummary, new(map.X + 126, layout.ColumnTop, map.Width - 132, d.HeaderHeight), sub, true);
+            var caption = _in3D ? $"3D treemap  ·  {_zoom.Factor:P0}" : "Treemap";
+            Label(ui, caption, new(map.X + 4, layout.ColumnTop, 155, d.HeaderHeight), fg);
+            Label(ui, _mapSummary, new(map.X + 162, layout.ColumnTop, map.Width - 168, d.HeaderHeight), sub, true);
             if (_details)
             {
                 float y = t.Y - d.HeaderHeight;
@@ -86,21 +92,53 @@ internal sealed partial class DiskDashboard
         var s = layout.Status;
         var draw = ui.GetWindowDrawList();
         draw.AddRectFilled(new(layout.Area.X, s.Y, layout.Area.Width, 1), Divider(ui));
-        bool busy = _scanTask is not null;
+        var creditSize = _credit.Measure(ui, new(s.Width, s.Height));
+        float creditWidth = MathF.Ceiling(creditSize.X) + 4;
+        var creditLine = s;
+        bool busy = IsScanning;
+        if (busy)
+        {
+            _activity.Color = _waiting || _stop!.IsCancellationRequested ? UiProgressColor.Warning : UiProgressColor.Brand;
+            _activity.Size = new(layout.Area.Width, 3);
+            ui.SetCursorScreenPos(new(layout.Area.X, s.Y));
+            _activity.Render(ui);
+            // Keep the elapsed time honest even when motion is reduced and I/O blocks.
+            ui.RequestFrameAt(ui.GetTime() + .25);
+            float line = _compact ? 22 : 26;
+            var path = new UiRect(s.X + 16, s.Y + s.Height - line - 2, s.Width - 29, line);
+            creditLine = path;
+            path = path with { Width = path.Width - creditWidth - 9 };
+            ui.PushFontSize(12);
+            try
+            {
+                var hint = _stop?.IsCancellationRequested == false ? "Esc to stop     |" : "";
+                var text = Elide(ui, _lastPath, path.Width - ui.CalcTextSize(hint).X - 18, tail: true);
+                var theme = ui.GetStyle();
+                var secondary = theme.ForcedColors?.ButtonText ?? (theme.FluentColorScheme == UiFluentColorScheme.Dark
+                    ? new UiColor(198, 202, 207) : new UiColor(75, 80, 88));
+                Label(ui, text, path, secondary);
+                Label(ui, hint, path, secondary, true);
+            }
+            finally { ui.PopFontSize(); }
+            s = s with { Y = s.Y + 3, Height = s.Height - line - 3 };
+        }
+        ui.SetCursorScreenPos(new(s.X + s.Width - creditWidth, creditLine.Y + MathF.Floor((creditLine.Height - creditSize.Y) / 2)));
+        _credit.Render(ui);
         bool error = _result is { ErrorCount: > 0 } || _result is { Cancelled: true };
-        var dot = ui.GetStyle().ForcedColors?.ButtonText ?? (busy ? new UiColor(40, 146, 235)
-            : error ? new UiColor(206, 136, 48) : new UiColor(32, 158, 104));
+        var dot = ui.GetStyle().ForcedColors?.ButtonText ?? (busy && !_waiting ? new UiColor(40, 146, 235)
+            : error || busy ? new UiColor(206, 136, 48) : new UiColor(32, 158, 104));
         draw.AddRectFilled(new(s.X + 3, s.Y + s.Height / 2 - 3, 6, 6), dot);
         string view = _compact ? "Compact" : "Standard";
-        string suffix = _in3D ? "Drag to orbit   ·   Right-click to go back" : "Click to open   ·   Right-click to go back";
-        const string credit = "Made by dimohy   ·   Apache 2.0";
-        string side = _folder != null && s.Width >= 1170 ? $"{suffix}     |     {view}     |     {credit}" : $"{view}     |     {credit}";
+        string suffix = _in3D ? "Drag to orbit   ·   Wheel to zoom" : "Click to open   ·   Right-click to go back";
+        string side = busy ? view : _folder != null && s.Width >= 1170
+            ? $"{suffix}     |     {view}     |" : $"{view}     |";
         float space;
         ui.PushFontSize(12);
         try
         {
-            space = ui.CalcTextSize(side).X + 8;
-            Label(ui, side, new(s.X + s.Width - space, s.Y + 1, space - 3, s.Height), ui.GetStyle().Text, true);
+            var labelWidth = ui.CalcTextSize(side).X + 8;
+            space = labelWidth + (busy ? 0 : creditWidth + 9);
+            Label(ui, side, new(s.X + s.Width - space, s.Y + 1, labelWidth - 3, s.Height), ui.GetStyle().Text, true);
         }
         finally { ui.PopFontSize(); }
         var message = busy ? _statusText : _selectedText.Length != 0 ? _selectedText :

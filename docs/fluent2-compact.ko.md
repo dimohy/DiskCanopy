@@ -2,7 +2,7 @@
 
 [DiskCanopy](../README.ko.md) · [English](fluent2-compact.md)
 
-[프로젝트](../DiskCanopy.csproj)는 Duxel 0.4.773 소스를 참조합니다. API의 선언은 `DuxelRoot`가 가리키는 소스에서 확인하세요. 앱은 `Duxel.Fluent2`를 사용하고 Fluent 아이콘의 일반형과 채움형 매핑을 소스 생성기에 전달합니다. [Program.cs](../Program.cs)에서 처음 적용할 테마와 창 아이콘을 고르고 최소 창 크기를 930 × 680으로 설정합니다.
+[프로젝트](../DiskCanopy.csproj)는 NuGet에서 Duxel 0.4.773을 받습니다. API는 [같은 버전의 소스](https://github.com/dimohy/Duxel/tree/v0.4.773/src)에서 확인하세요. `Duxel.Fluent2`에서 제공하는 아이콘과 컨트롤을 사용합니다. [Program.cs](../Program.cs)에서 처음 적용할 테마와 창 아이콘을 고르고 최소 창 크기를 930 × 680으로 설정합니다.
 
 ## 화면 전체에 같은 밀도 적용하기
 
@@ -24,7 +24,11 @@
 
 ## 스캔 중에도 화면 조작하기
 
-[스캐너](../DiskScan.cs)는 일정한 간격으로 진행 상황을 알리고 작업이 끝나면 화면을 갱신하도록 요청합니다. 스캔 도중 [다른 드라이브](../DiskDashboard.Drives.cs)를 고르면 다음에 읽을 위치를 따로 보관해 이전 결과가 새 선택을 덮어쓰지 않게 합니다. [트리맵](../Treemap.cs)은 그룹마다 큰 항목을 우선 배치하고 나머지를 합산합니다. 창 크기가 달라져도 크기순으로 정리한 결과를 다시 씁니다. [지도 그리기](../DiskDashboard.Map.cs)와 포인터 판정은 같은 순서로 블록을 확인합니다. 이전 화면으로 돌아가면 필터, 측정 기준, 목록의 스크롤 위치와 3D 시점이 복원됩니다.
+[스캐너](../DiskScan.cs)는 [상위 두 단계의 집계](../ScanPreview.cs)를 별도로 관리합니다. [화면](../DiskDashboard.Scan.cs)은 가장 최근 집계만 받아 트리와 표, 트리맵에 함께 표시합니다. 작업 중인 폴더의 자식 목록은 읽지 않습니다. 스캔 중 [드라이브를 바꾸면](../DiskDashboard.Drives.cs) 이전 스캔이 끝나는 대로 새 위치를 읽습니다. [상태 표시줄](../DiskDashboard.Chrome.cs)은 경과 시간과 마지막으로 집계한 경로를 보여 줍니다. 버전은 창 제목에 표시해 아래쪽에는 제작자와 라이선스를 끝까지 읽을 수 있는 공간을 남깁니다.
+
+두 목록에서는 행의 왼쪽 가장자리부터 사용량 비율만큼 옅은 회색을 칠한 뒤 아이콘과 텍스트를 그립니다. 들여쓰기는 배경의 시작점에 영향을 주지 않습니다. 트리의 기준은 바로 위 폴더의 합계이고 표의 기준은 필터를 통과한 항목의 합계입니다. 합계가 0이거나 Windows에서 대비 테마를 사용하면 배경을 생략합니다.
+
+[트리맵](../Treemap.cs)은 큰 항목부터 배치하고 작은 항목은 묶습니다. 창 크기가 달라져도 크기순으로 정리한 결과를 다시 씁니다. 3D에서는 회전 각도와 관계없이 같은 축척을 적용합니다. [트리맵 위의 휠 입력](../DiskDashboard.Map.cs)은 3D에서 포인터를 중심으로 배율을 바꾸고 2D에서 폴더를 오갑니다. 타일을 그리는 순서에 맞춰 포인터 아래의 항목을 판별합니다. 이전 화면으로 돌아가면 필터, 집계 기준, 스크롤 위치, 3D 각도와 배율도 복원됩니다.
 
 [테마 아이콘](../DiskDashboard.Theme.cs)은 `UiToggle` 하나에 세 가지 값을 연결합니다. 달은 다크, 해는 라이트, 모니터는 시스템을 뜻합니다. 사용자가 선택한 모드와 실제 표시 색상을 따로 관리합니다. 시스템 모드에서는 `ui.SystemColorScheme`을 읽습니다. 요청해 둔 테마와 색상이 달라질 때만 버튼의 중심 좌표를 `UiThemeTransition`에 전달합니다. Windows가 다크일 때 시스템에서 다크로 바꾸면 아이콘만 바뀝니다. 고대비 색상과 동작 줄이기 설정을 우선합니다.
 
@@ -33,10 +37,14 @@
 먼저 [검증 명령](../README.ko.md#검증하기)을 실행하세요. [입력 검사](../tests/DiskCanopy.Checks/Contracts.cs)는 두 밀도에서 100%, 125%, 150% 배율로 배치를 점검합니다. 드라이브를 바꿔 보고 Windows가 보내는 테마 값을 모의 입력으로 바꿔 동작을 확인합니다. 다음 명령을 실행하면 [검사용 앱](../tests/DiskCanopy.Checks/Program.cs)이 직접 연 Vulkan 창을 캡처합니다.
 
 ```powershell
-dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/compact.png 1400 880 --system
-dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/standard.png 1400 880 --standard --light
+dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/compact.png 1400 880 --sample --frame
+dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/standard.png 1400 880 --standard --light --sample --frame
+dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/3d.png 1400 880 --3d --sample --frame
+dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/preview.png 1400 880 --scanning --sample --frame
 dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/narrow.png 930 680 --standard --3d --light
 dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/transition.png 1400 880 --cycle
 ```
 
 마지막 명령은 첫 화면이 표시된 다음 테마를 바꿉니다. 캡처된 장면은 화면 합성 시점과 애니메이션 설정에 따라 달라질 수 있습니다. 오른쪽 끝 아이콘에서 새 색상이 퍼지는지 확인하세요. 좁은 창에서는 명령이 잘리지 않는지, 트리와 트리맵이 각 제목 아래에 표시되는지 살펴보세요. 넓은 화면을 확인할 때는 `--maximized`를 추가합니다. `--welcome`이나 `--drives`로 찍은 화면에 개인 드라이브 이름이 보이면 공개하지 마세요.
+
+`--sample`은 예제 파일을 실제로 읽고 경로만 `C:\Example\demo`로 표시합니다. `--frame`은 창 제목까지 포함합니다. `--scanning`은 중간 집계 하나를 고정해 스캔 중 화면을 보여 줍니다. 갱신이 늦어지는 상황은 `--waiting`으로 확인하세요.
