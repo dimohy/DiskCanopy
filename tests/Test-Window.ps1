@@ -56,8 +56,20 @@ try {
     $null = Wait-For { Find-Element 'Beta' $table } 'Beta in the table'
     $compactDelta = Get-RowPitch $table
     if ($compactDelta -ne 26) { throw "Expected compact rows 26 px apart, got $compactDelta." }
-    (Find-Element 'Compact rows').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
-    $null = Wait-For { (Get-RowPitch $table) -eq 34 } 'standard row height'
+    $toggle = Wait-For {
+        $button = Find-Element 'Compact rows'
+        if ($button -and $button.Current.IsEnabled) {
+            $pattern = $button.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+            if ($pattern.Current.ToggleState -eq [Windows.Automation.ToggleState]::On) { $pattern }
+        }
+    } 'the active Compact command'
+    $toggle.Toggle()
+    # A density change rebuilds the virtual rows. Read their current UI Automation elements.
+    $table = Wait-For {
+        $rows = Find-Element 'Folder contents'
+        if ($rows -and (Get-RowPitch $rows) -eq 34) { $rows }
+    } 'standard row height'
+    $outline = Wait-For { Find-Element 'Folder outline' } 'the standard folder outline'
 
     Invoke-Control (Find-Element 'Expand Beta' $outline)
     $null = Wait-For { Find-Element 'Sub' $outline } 'expanded Beta outline'

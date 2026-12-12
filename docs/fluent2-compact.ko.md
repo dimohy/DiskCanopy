@@ -2,7 +2,7 @@
 
 [DiskCanopy](../README.ko.md) · [English](fluent2-compact.md)
 
-[프로젝트](../DiskCanopy.csproj)는 NuGet에서 Duxel 0.4.773을 받습니다. API는 [같은 버전의 소스](https://github.com/dimohy/Duxel/tree/v0.4.773/src)에서 확인하세요. `Duxel.Fluent2`에서 제공하는 아이콘과 컨트롤을 사용합니다. [Program.cs](../Program.cs)에서 처음 적용할 테마와 창 아이콘을 고르고 최소 창 크기를 930 × 680으로 설정합니다.
+[프로젝트](../DiskCanopy.csproj)는 NuGet에서 Duxel 0.4.774을 받습니다. API는 [같은 버전의 소스](https://github.com/dimohy/Duxel/tree/v0.4.774/src)에서 확인하세요. `Duxel.Fluent2`에서 제공하는 아이콘과 컨트롤을 사용합니다. [Program.cs](../Program.cs)에서 처음 적용할 테마와 창 아이콘을 고르고 최소 창 크기를 930 × 680으로 설정합니다.
 
 ## 화면 전체에 같은 밀도 적용하기
 

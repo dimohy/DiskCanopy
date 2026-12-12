@@ -1,14 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <Version>0.4</Version>
+    <Version>0.4.1</Version>
     <Authors>dimohy</Authors>
     <Company>dimohy</Company>
     <Product>DiskCanopy</Product>
     <Copyright>Copyright 2026 dimohy</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <ApplicationIcon>Assets/DiskCanopy.ico</ApplicationIcon>
-    <DuxelVersion>0.4.773</DuxelVersion>
+    <DuxelVersion>0.4.774</DuxelVersion>
     <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
