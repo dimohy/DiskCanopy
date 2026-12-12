@@ -9,12 +9,13 @@ internal readonly record struct CanopyLayout(UiRect Area, UiRect Tree, UiRect Ma
     internal const float DefaultMap = .66f;
 
     public static CanopyLayout Create(UiImmediateContext ui, UiRect content, Fluent2Density style, bool ready,
-        ref float? treeFraction, ref float mapFraction, bool details)
+        ref float? treeFraction, ref float mapFraction, bool details, bool scanning)
     {
         float x = content.X + style.WindowPadding;
         float width = Math.Max(1, content.Width - 2 * style.WindowPadding);
         float top = content.Y + style.ToolbarHeight;
         float footer = style.IsCompact ? 28 : 36;
+        if (scanning) footer += style.IsCompact ? 22 : 26;
         var status = new UiRect(x, content.Y + content.Height - footer, width, footer);
         var body = new UiRect(x, top, width, Math.Max(1, status.Y - top - 4));
         if (!ready) return new(content, body, default, default, status, default, default, top, style);

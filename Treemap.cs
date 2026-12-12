@@ -121,23 +121,48 @@ internal sealed class Treemap
     }
 }
 
-internal readonly record struct MapCamera(UiRect Frame, float Angle, float Pitch)
+// Pan is expressed in viewport fractions so resizing the panes keeps the same focus.
+internal readonly record struct MapZoom(float Factor, float X, float Y)
 {
+    public static MapZoom Default => new(1, 0, 0);
+
+    public MapZoom At(UiRect frame, UiVector2 pointer, float wheel)
+    {
+        if (wheel == 0 || frame.Width <= 0 || frame.Height <= 0) return this;
+        float next = Math.Clamp(Factor * MathF.Pow(1.16f, wheel), .35f, 8f);
+        if (next == Factor) return this;
+        if (MathF.Abs(next - 1) < .0001f) return Default;
+        float ratio = next / Factor;
+        // Scale the displacement from the pointer as well as the model itself.
+        float x = X * ratio + ((pointer.X - frame.X) / frame.Width - .5f) * (1 - ratio);
+        float y = Y * ratio + ((pointer.Y - frame.Y) / frame.Height - MapCamera.CenterY) * (1 - ratio);
+        float limit = MathF.Abs(next - 1);
+        return new(next, Math.Clamp(x, -.5f * limit, .5f * limit),
+            Math.Clamp(y, -MapCamera.CenterY * limit, MapCamera.CenterY * limit));
+    }
+}
+
+internal readonly record struct MapCamera(UiRect Frame, float Angle, float Pitch, MapZoom Zoom)
+{
+    public const float DefaultAngle = .54f;
+    public const float DefaultPitch = .56f;
+    public const float CenterY = .57f;
     private float Cos { get; } = MathF.Cos(Angle);
     private float Sin { get; } = MathF.Sin(Angle);
+    // Fit the full rotation once. Never refit the projected bounding box during a drag.
+    private float Scale { get; } = Zoom.Factor * Math.Min(Frame.Width * .95f, Frame.Height * .8f / DefaultPitch)
+        / Math.Max(1, float.Hypot(Frame.Width, Frame.Height));
+    private float Vertical { get; } = MathF.Sqrt(1 - Pitch * Pitch);
     public bool ReverseX => Sin < 0;
     public bool ReverseY => Cos < 0;
+    public float Height(float z) => z * Vertical * Scale;
 
-    // Orthographic view. Transform a square footprint into a rotated diamond,
-    // reserving vertical headroom for the raised blocks.
     public UiVector2 Project(float x, float y, float z)
     {
-        float span = MathF.Abs(Cos) + MathF.Abs(Sin);
-        float sx = (x - Frame.X) / Frame.Width - .5f;
-        float sy = (y - Frame.Y) / Frame.Height - .5f;
-        float side = Math.Min(Frame.Width * .96f, Frame.Height * .76f / Pitch) / span;
-        return new(Frame.X + Frame.Width * .5f + side * (sx * Cos - sy * Sin),
-            Frame.Y + Frame.Height * .60f + side * Pitch * (sx * Sin + sy * Cos) - z);
+        float sx = x - Frame.X - Frame.Width / 2;
+        float sy = y - Frame.Y - Frame.Height / 2;
+        return new(Frame.X + Frame.Width * (.5f + Zoom.X) + Scale * (sx * Cos - sy * Sin),
+            Frame.Y + Frame.Height * (CenterY + Zoom.Y) + Scale * Pitch * (sx * Sin + sy * Cos) - Height(z));
     }
 
     public static bool Contains(UiVector2 p, UiVector2 a, UiVector2 b, UiVector2 c, UiVector2 d)

@@ -12,12 +12,47 @@ if (args.Length == 0)
     return;
 }
 
+if (args is ["--probe", var folder])
+{
+    PreviewChecks.Probe(folder);
+    return;
+}
+
 if (args is not ["--render", var file, var w, var h, ..])
-    throw new ArgumentException("Use --render output.png width height [--standard] [--light|--system] [--3d] [--drives] [--cycle] [--maximized] [--frame] [--welcome].");
+    throw new ArgumentException("Use --render output.png width height [--standard] [--light|--system] [--3d] [--drives] [--cycle] [--maximized] [--frame] [--sample] [--welcome|--scanning|--waiting].");
+
+var demo = Path.GetFullPath("artifacts/demo");
+bool sample = args.Contains("--sample");
+if (sample && (!File.Exists(Path.Join(demo, ".diskcanopy-demo")) || args.Contains("--drives") || args.Contains("--welcome")))
+    throw new ArgumentException("Public screenshots require the synthetic demo and cannot include the drive list.");
+bool waiting = args.Contains("--waiting");
+var clock = new PreviewClock();
+// Use the actual demo totals with a neutral display path for public screenshots.
+ScanResult Sample(string path, CancellationToken token, Action<ScanProgress> report)
+{
+    var result = DiskScan.Run(demo, token);
+    return result with { Root = ScanPreview.CopyWithRoot(result.Root, path) };
+}
+
+ScanResult Hold(string path, CancellationToken token, Action<ScanProgress> report)
+{
+    var (updates, final) = PreviewChecks.Demo(demo);
+    var snapshot = updates.Last(x => x.Root.FileCount < final.Root.FileCount && x.Root.FileCount > 0);
+    if (sample)
+        snapshot = snapshot with
+        {
+            Root = ScanPreview.CopyWithRoot(snapshot.Root, path),
+            LastPath = Path.GetFullPath(Path.GetRelativePath(demo, snapshot.LastPath), path)
+        };
+    report(snapshot);
+    if (waiting) clock.Advance(6);
+    if (!token.WaitHandle.WaitOne(TimeSpan.FromSeconds(15))) throw new TimeoutException("Camera did not capture the preview.");
+    return final;
+}
 
 var mode = args.Contains("--system") ? ThemeMode.System : args.Contains("--light") ? ThemeMode.Light : ThemeMode.Dark;
-using var app = new DiskDashboard(args.Contains("--welcome") ? null : Path.GetFullPath("artifacts/demo"),
-    !args.Contains("--standard"), args.Contains("--3d"), mode);
+using var app = new DiskDashboard(args.Contains("--welcome") ? null : sample ? @"C:\Example\demo" : demo,
+    !args.Contains("--standard"), args.Contains("--3d"), mode, scan: waiting || args.Contains("--scanning") ? Hold : sample ? Sample : null, clock: clock);
 if (args.Contains("--drives")) app.ToggleDrives();
 var cycle = args.Contains("--cycle");
 var cycleStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -31,7 +66,7 @@ var scene = Dux.View(ui =>
     }
     app.View.Render(ui);
 });
-var options = DuxelApp.Options(scene, "DiskCanopy", int.Parse(w), int.Parse(h));
+var options = DuxelApp.Options(scene, DiskDashboard.WindowTitle, int.Parse(w), int.Parse(h));
 var firstFrame = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 bool maximize = args.Contains("--maximized");
 bool captureFrame = args.Contains("--frame");
@@ -107,3 +142,10 @@ async Task SampleOwnClient(nint window)
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct Bounds { public int Left, Top, Right, Bottom; }
+
+internal sealed class PreviewClock : TimeProvider
+{
+    private long _timestamp;
+    public override long GetTimestamp() => Interlocked.Read(ref _timestamp);
+    public void Advance(int seconds) => Interlocked.Add(ref _timestamp, TimestampFrequency * seconds);
+}

@@ -10,25 +10,38 @@ if (args is ["--scan", var folder])
     try
     {
         var scan = DiskScan.Run(folder, stop.Token);
-        Console.WriteLine(JsonSerializer.Serialize(new
+        using var output = new Utf8JsonWriter(Console.OpenStandardOutput());
+        output.WriteStartObject();
+        output.WriteString("Path", scan.Root.FullPath);
+        WriteCounts(output, scan.Root);
+        output.WriteBoolean("Cancelled", scan.Cancelled);
+        output.WriteBoolean("RootReadable", scan.RootReadable);
+        output.WriteNumber("SkippedLinks", scan.SkippedLinks);
+        output.WriteNumber("ErrorCount", scan.ErrorCount);
+        output.WriteStartArray("Issues");
+        foreach (var issue in scan.Issues)
         {
-            Path = scan.Root.FullPath,
-            scan.Root.LogicalBytes,
-            scan.Root.AllocatedBytes,
-            scan.Root.FileCount,
-            scan.Root.FolderCount,
-            scan.Cancelled,
-            scan.RootReadable,
-            scan.SkippedLinks,
-            scan.ErrorCount,
-            scan.Issues,
-            Milliseconds = scan.Elapsed.TotalMilliseconds,
-            Children = scan.Root.Children!.Select(entry => new
-            {
-                entry.Name, entry.IsDirectory, entry.LogicalBytes, entry.AllocatedBytes,
-                entry.FileCount, entry.FolderCount
-            }).OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
-        }));
+            output.WriteStartObject();
+            output.WriteString("Path", issue.Path);
+            output.WriteString("Reason", issue.Reason);
+            output.WriteEndObject();
+        }
+        output.WriteEndArray();
+        output.WriteNumber("Milliseconds", scan.Elapsed.TotalMilliseconds);
+        output.WriteStartArray("Children");
+        foreach (var entry in scan.Root.Children!.OrderBy(child => child.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            output.WriteStartObject();
+            output.WriteString("Name", entry.Name);
+            output.WriteBoolean("IsDirectory", entry.IsDirectory);
+            WriteCounts(output, entry);
+            output.WriteEndObject();
+            if (output.BytesPending > 64 * 1024) output.Flush();
+        }
+        output.WriteEndArray();
+        output.WriteEndObject();
+        output.Flush();
+        Console.WriteLine();
         return scan.Cancelled ? 130 : !scan.RootReadable ? 1 : scan.ErrorCount > 0 ? 2 : 0;
     }
     catch (ArgumentException ex)
@@ -52,7 +65,7 @@ if ((light && dark) || (system && (light || dark)) || remaining.Length > 1 || re
 
 var mode = dark ? ThemeMode.Dark : light ? ThemeMode.Light : ThemeMode.System;
 using var dashboard = new DiskDashboard(remaining.FirstOrDefault(), !standard, spatial, mode);
-var options = DuxelApp.Options(dashboard.View, title: "DiskCanopy", width: 1400, height: 880);
+var options = DuxelApp.Options(dashboard.View, title: DiskDashboard.WindowTitle, width: 1400, height: 880);
 DuxelWindowsApp.Run(options with
 {
     Design = ThemeCycle.Design(mode, DuxelWindowsApp.GetSystemColorScheme()),
@@ -64,3 +77,11 @@ DuxelWindowsApp.Run(options with
     }
 });
 return 0;
+
+static void WriteCounts(Utf8JsonWriter output, DiskEntry entry)
+{
+    output.WriteNumber("LogicalBytes", entry.LogicalBytes);
+    output.WriteNumber("AllocatedBytes", entry.AllocatedBytes);
+    output.WriteNumber("FileCount", entry.FileCount);
+    output.WriteNumber("FolderCount", entry.FolderCount);
+}

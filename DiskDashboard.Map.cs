@@ -65,7 +65,13 @@ internal sealed partial class DiskDashboard
             }
         }
 
-        var camera = new MapCamera(bounds, _angle, _pitch);
+        float wheel = over ? ui.ConsumeMouseWheel(bounds) : 0;
+        if (_in3D && wheel != 0)
+        {
+            _zoom = _zoom.At(bounds, pointer, wheel);
+            DuxelApp.RequestFrame();
+        }
+        var camera = new MapCamera(bounds, _angle, _pitch, _zoom);
         Treemap.Tile? hit = null;
         float[] heights = new float[3];
         draw.PushClipRect(bounds);
@@ -74,6 +80,7 @@ internal sealed partial class DiskDashboard
         if (_map.Total == 0)
         {
             ui.DrawTextAligned(new(bounds.X + 18, bounds.Y + 18, bounds.Width - 36, 28),
+                IsScanning && _query.Length == 0 ? "Reading folders…" :
                 _tableRows.Items.Length == 0 ? "No items in this view." : "No usage for this measure. Try File count.", theme.Text);
         }
 
@@ -103,8 +110,8 @@ internal sealed partial class DiskDashboard
                 var left = camera.Project(b.X, b.Y + b.Height, top);
                 void Wall(UiVector2 u, UiVector2 v, float factor)
                 {
-                    var w = new UiVector2(v.X, v.Y + top - foot);
-                    var x = new UiVector2(u.X, u.Y + top - foot);
+                    var w = new UiVector2(v.X, v.Y + camera.Height(top - foot));
+                    var x = new UiVector2(u.X, u.Y + camera.Height(top - foot));
                     draw.AddQuadFilled(u, v, w, x, forced ? color : Tint(color, factor));
                     if (over && MapCamera.Contains(pointer, u, v, w, x)) hit = tile;
                 }
@@ -170,14 +177,13 @@ internal sealed partial class DiskDashboard
         if (hit is not null && !gesture.Held)
         {
             _hoverText = $"{hit.Entry?.FullPath ?? hit.Name}    ·    {MeasureLabel(hit.Value)}    ·    {(double)hit.Value / _map.Total:P2} of view";
-            if (hit.Entry is not null) ui.SetMouseCursor(UiMouseCursor.Hand);
+            if (!IsScanning && hit.Entry is not null) ui.SetMouseCursor(UiMouseCursor.Hand);
             if (_in3D || _selectedText.Length != 0 || hit.Bounds.Width < 100 || hit.Bounds.Height < 45)
                 ui.SetTooltip($"{DisplayText.Safe(hit.Name)}    ·    {MeasureLabel(hit.Value)}    ·    {(double)hit.Value / _map.Total:P2}");
         }
         if (gesture.Held && _in3D) ui.SetMouseCursor(UiMouseCursor.ResizeAll);
-        float wheel = over ? ui.ConsumeMouseWheel(bounds) : 0;
-        if (wheel < 0 || (over && ui.IsMouseClicked(1))) Back();
-        else if (hit?.Entry is { } entry && ((gesture.Released && !_dragged) || (wheel > 0 && entry.IsDirectory)))
+        if ((!_in3D && wheel < 0) || (over && ui.IsMouseClicked(1))) Back();
+        else if (hit?.Entry is { } entry && ((gesture.Released && !_dragged) || (!_in3D && wheel > 0 && entry.IsDirectory)))
             Activate(entry);
     }
 }

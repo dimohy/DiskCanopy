@@ -108,8 +108,9 @@ internal sealed partial class DiskDashboard
 
     private void ResetCamera()
     {
-        _angle = .54f;
-        _pitch = .56f;
+        _angle = MapCamera.DefaultAngle;
+        _pitch = MapCamera.DefaultPitch;
+        _zoom = MapZoom.Default;
         DuxelApp.RequestFrame();
     }
 
