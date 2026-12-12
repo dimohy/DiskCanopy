@@ -2,9 +2,9 @@
 
 DiskCanopy is a read-only disk usage explorer for Windows, built with [Duxel](https://github.com/dimohy/Duxel) and its Fluent 2 controls. Pick a drive, watch the treemap fill in and open the largest folder to see what takes up space.
 
-**[Download v0.4 for Windows x64](https://github.com/dimohy/DiskCanopy/releases/download/v0.4/DiskCanopy-v0.4-win-x64.zip)** · [Release notes and SHA-256](https://github.com/dimohy/DiskCanopy/releases/tag/v0.4) · [한국어](README.ko.md)
+**[Download v0.4.1 for Windows x64](https://github.com/dimohy/DiskCanopy/releases/download/v0.4.1/DiskCanopy-v0.4.1-win-x64.zip)** · [Release notes and SHA-256](https://github.com/dimohy/DiskCanopy/releases/tag/v0.4.1) · [한국어](README.ko.md)
 
-![DiskCanopy v0.4 in Fluent 2 Compact with the folder tree, treemap and details for the demo folder](docs/diskcanopy.png)
+![DiskCanopy v0.4.1 in Fluent 2 Compact with the folder tree, treemap and details for the demo folder](docs/diskcanopy.png)
 
 [Standard density in the light theme](docs/diskcanopy-standard.png) · [3D treemap](docs/diskcanopy-3d.png) · [Scan in progress](docs/diskcanopy-scanning.png)
 
@@ -43,7 +43,7 @@ Exit codes are 0 for success, 1 for an unreadable root, 2 for unreadable subfold
 
 ## Build on Windows
 
-Install the .NET SDK selected by [global.json](global.json) and the .NET 10 runtime for the development build. The [project](DiskCanopy.csproj) restores [Duxel 0.4.773](https://github.com/dimohy/Duxel/releases/tag/v0.4.773) from NuGet.
+Install the .NET SDK selected by [global.json](global.json) and the .NET 10 runtime for the development build. The [project](DiskCanopy.csproj) restores [Duxel 0.4.774](https://github.com/dimohy/Duxel/releases/tag/v0.4.774) from NuGet.
 
 ```powershell
 dotnet restore --locked-mode
@@ -75,11 +75,13 @@ Install the [Native AOT prerequisites](https://learn.microsoft.com/dotnet/core/d
 
 ```powershell
 pwsh -NoProfile -File scripts/New-WindowsRelease.ps1
-$release = 'artifacts/DiskCanopy-v0.4-win-x64'
-Expand-Archive "$release/DiskCanopy-v0.4-win-x64.zip" -DestinationPath $release
+$release = 'artifacts/DiskCanopy-v0.4.1-win-x64'
+Expand-Archive "$release/DiskCanopy-v0.4.1-win-x64.zip" -DestinationPath $release
 pwsh -NoProfile -File tests/Test-Window.ps1 -Folder artifacts/demo -Executable "$release/DiskCanopy/DiskCanopy.exe"
 ```
 
 ## License
 
 Made by **dimohy**. DiskCanopy is available under the [Apache License 2.0](LICENSE). Keep the [NOTICE](NOTICE) and [third-party notices](THIRD-PARTY-NOTICES.txt) with the application.
+
+This release uses [Duxel 0.4.774](https://github.com/dimohy/Duxel/tree/v0.4.774). The ZIP includes its [Apache 2.0 license](https://github.com/dimohy/Duxel/blob/v0.4.774/LICENSE) and [attribution to dimohy](https://github.com/dimohy/Duxel/blob/v0.4.774/NOTICE) as `Duxel.LICENSE.txt` and `Duxel.NOTICE.txt`. Third-party icons, fonts and libraries retain their own licenses.

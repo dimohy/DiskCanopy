@@ -9,8 +9,8 @@
       },
       "Duxel.App": {
         "type": "Transitive",
-        "resolved": "0.4.773",
-        "contentHash": "h37YhVOXH8nWtXA5RSQmfJDClPLIfeDYLwJNOOhkT5dxuDN2OwupUoPpZj56v8RkmGbAL61+mY6M08Jq2Mzn4g==",
+        "resolved": "0.4.774",
+        "contentHash": "k37PPyxnPckQW0NB7gYIP4zcEgk3lYzrBZp/tno6XCCVf7ilvfCASMl1vVT2Vg8YOFDyfNyVbIGTVNYaKPLXkg==",
         "dependencies": {
           "Clipper2": "2.0.0",
           "Markdig": "1.4.0",
@@ -19,18 +19,18 @@
       },
       "Duxel.Fluent2": {
         "type": "Transitive",
-        "resolved": "0.4.773",
-        "contentHash": "5iCX1S5K/wYOi5KgaR5NocU7L8e5h4usnwPm/zZWb/Vty397dHG63wWXjYJK8n7DRahL/mpCkHOu63ilBHRH3g==",
+        "resolved": "0.4.774",
+        "contentHash": "MA3Kr/sc2R6HDR0cqaHobj+8a/5YsN7Es3qGazpO+dQlcrmD4cTLj2C+STIJx7gSXZTh5ioTh9BedE8T7o08tg==",
         "dependencies": {
-          "Duxel.App": "0.4.773"
+          "Duxel.App": "0.4.774"
         }
       },
       "Duxel.Windows.App": {
         "type": "Transitive",
-        "resolved": "0.4.773",
-        "contentHash": "3tL2PdOtylJbVhBTyJJSu3HKQwmb30XriW2GXpz2dFV7gaFtty2ZpoJCefIiaGg6GXm049qWzcaJvM9UQicm1g==",
+        "resolved": "0.4.774",
+        "contentHash": "c0YlEBrGz+Vyfsxf16GkrEIpqGiqSNjenidSOztXz82HsjdhGDyaYDNivM+WMQPVYWADHUlguA0A37CuBurlTw==",
         "dependencies": {
-          "Duxel.App": "0.4.773",
+          "Duxel.App": "0.4.774",
           "FreeTypeSharp": "3.1.0"
         }
       },
@@ -52,8 +52,8 @@
       "diskcanopy": {
         "type": "Project",
         "dependencies": {
-          "Duxel.Fluent2": "[0.4.773, 0.4.773]",
-          "Duxel.Windows.App": "[0.4.773, 0.4.773]"
+          "Duxel.Fluent2": "[0.4.774, 0.4.774]",
+          "Duxel.Windows.App": "[0.4.774, 0.4.774]"
         }
       }
     }

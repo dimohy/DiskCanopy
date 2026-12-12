@@ -2,9 +2,9 @@
 
 DiskCanopy는 [Duxel](https://github.com/dimohy/Duxel)의 Fluent 2 컨트롤로 만든 Windows용 디스크 사용량 분석 앱입니다. 드라이브를 선택하면 폴더별 용량에 따라 트리맵이 채워집니다. 큰 사각형을 열어 어떤 파일이 공간을 많이 차지하는지 확인해 보세요. 스캔은 읽기 전용입니다.
 
-**[Windows x64용 v0.4 다운로드](https://github.com/dimohy/DiskCanopy/releases/download/v0.4/DiskCanopy-v0.4-win-x64.zip)** · [릴리스 노트와 SHA-256](https://github.com/dimohy/DiskCanopy/releases/tag/v0.4) · [English](README.md)
+**[Windows x64용 v0.4.1 다운로드](https://github.com/dimohy/DiskCanopy/releases/download/v0.4.1/DiskCanopy-v0.4.1-win-x64.zip)** · [릴리스 노트와 SHA-256](https://github.com/dimohy/DiskCanopy/releases/tag/v0.4.1) · [English](README.md)
 
-![DiskCanopy v0.4에서 예제 폴더를 연 Fluent 2 Compact 화면. 왼쪽에 폴더 트리, 오른쪽에 트리맵과 하위 항목 표가 보입니다.](docs/diskcanopy.png)
+![DiskCanopy v0.4.1에서 예제 폴더를 연 Fluent 2 Compact 화면. 왼쪽에 폴더 트리, 오른쪽에 트리맵과 하위 항목 표가 보입니다.](docs/diskcanopy.png)
 
 [일반 모드와 라이트 테마](docs/diskcanopy-standard.png) · [3D 트리맵](docs/diskcanopy-3d.png) · [스캔 중 화면](docs/diskcanopy-scanning.png)
 
@@ -43,7 +43,7 @@ PowerShell에서 JSON 결과를 보려면 압축을 푼 폴더에서 다음 명�
 
 ## Windows에서 빌드하기
 
-개발용 빌드에는 [global.json](global.json)에 지정한 .NET SDK와 .NET 10 런타임이 필요합니다. [프로젝트](DiskCanopy.csproj)는 기본적으로 NuGet에서 [Duxel 0.4.773](https://github.com/dimohy/Duxel/releases/tag/v0.4.773) 패키지를 받습니다.
+개발용 빌드에는 [global.json](global.json)에 지정한 .NET SDK와 .NET 10 런타임이 필요합니다. [프로젝트](DiskCanopy.csproj)는 기본적으로 NuGet에서 [Duxel 0.4.774](https://github.com/dimohy/Duxel/releases/tag/v0.4.774) 패키지를 받습니다.
 
 ```powershell
 dotnet restore --locked-mode
@@ -75,11 +75,13 @@ Visual Studio의 C++를 사용한 데스크톱 개발 워크로드 등 [Native A
 
 ```powershell
 pwsh -NoProfile -File scripts/New-WindowsRelease.ps1
-$release = 'artifacts/DiskCanopy-v0.4-win-x64'
-Expand-Archive "$release/DiskCanopy-v0.4-win-x64.zip" -DestinationPath $release
+$release = 'artifacts/DiskCanopy-v0.4.1-win-x64'
+Expand-Archive "$release/DiskCanopy-v0.4.1-win-x64.zip" -DestinationPath $release
 pwsh -NoProfile -File tests/Test-Window.ps1 -Folder artifacts/demo -Executable "$release/DiskCanopy/DiskCanopy.exe"
 ```
 
 ## 라이선스
 
 **dimohy**가 만들었습니다. DiskCanopy는 [Apache License 2.0](LICENSE)을 따릅니다. 앱을 배포할 때 [NOTICE](NOTICE)와 [타사 라이선스 안내](THIRD-PARTY-NOTICES.txt)를 함께 제공하세요.
+
+이 버전은 [Duxel 0.4.774](https://github.com/dimohy/Duxel/tree/v0.4.774)를 사용합니다. ZIP 파일에는 Duxel의 [Apache 2.0 전문](https://github.com/dimohy/Duxel/blob/v0.4.774/LICENSE)과 [dimohy 저작권 고지](https://github.com/dimohy/Duxel/blob/v0.4.774/NOTICE)를 각각 `Duxel.LICENSE.txt`와 `Duxel.NOTICE.txt`로 넣었습니다. 외부 아이콘과 글꼴, 라이브러리에는 각각의 라이선스가 적용됩니다.

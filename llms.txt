@@ -29,3 +29,4 @@
 - [Layout, input and scan tests](tests/DiskCanopy.Checks/Contracts.cs) · [Intermediate and final counts](tests/DiskCanopy.Checks/PreviewChecks.cs) · [Native screenshots](tests/DiskCanopy.Checks/Program.cs)
 - [Windows package steps](README.md#create-the-windows-release) · [NativeAOT, UPX and ZIP](scripts/New-WindowsRelease.ps1) · [Native lock](packages.native.lock.json)
 - [Apache 2.0](LICENSE) · [Distribution notice](NOTICE) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
+- [Duxel 0.4.774 license](https://github.com/dimohy/Duxel/blob/v0.4.774/LICENSE) · [Duxel attribution](https://github.com/dimohy/Duxel/blob/v0.4.774/NOTICE)

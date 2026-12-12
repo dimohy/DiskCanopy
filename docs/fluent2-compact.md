@@ -2,7 +2,7 @@
 
 [DiskCanopy](../README.md) · [한국어](fluent2-compact.ko.md)
 
-The [project](../DiskCanopy.csproj) restores Duxel 0.4.773 from NuGet. Check signatures against the [matching source](https://github.com/dimohy/Duxel/tree/v0.4.773/src). The icons and widgets come from `Duxel.Fluent2`. [Program.cs](../Program.cs) chooses the initial design, the window icon and a minimum size of 930 × 680.
+The [project](../DiskCanopy.csproj) restores Duxel 0.4.774 from NuGet. Check signatures against the [matching source](https://github.com/dimohy/Duxel/tree/v0.4.774/src). The icons and widgets come from `Duxel.Fluent2`. [Program.cs](../Program.cs) chooses the initial design, the window icon and a minimum size of 930 × 680.
 
 ## Use a single density preset
 
