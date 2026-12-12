@@ -38,17 +38,25 @@ if (args is ["--scan", var folder])
     }
 }
 
-if (args.Length > 1 || (args.Length == 1 && args[0].StartsWith("--", StringComparison.Ordinal)))
+bool standard = args.Contains("--standard");
+bool spatial = args.Contains("--3d");
+bool light = args.Contains("--light");
+bool dark = args.Contains("--dark");
+bool system = args.Contains("--system");
+var remaining = args.Where(a => a is not ("--standard" or "--3d" or "--light" or "--dark" or "--system")).ToArray();
+if ((light && dark) || (system && (light || dark)) || remaining.Length > 1 || remaining.FirstOrDefault()?.StartsWith("--", StringComparison.Ordinal) == true)
 {
-    Console.Error.WriteLine("DiskCanopy [folder]  |  DiskCanopy --scan <folder>");
+    Console.Error.WriteLine("DiskCanopy [folder] [--standard] [--3d] [--dark|--light|--system]  |  DiskCanopy --scan <folder>");
     return 64;
 }
 
-using var dashboard = new DiskDashboard(args.FirstOrDefault());
-var options = DuxelApp.Options(dashboard.View, title: "DiskCanopy", width: 1160, height: 780);
+var mode = dark ? ThemeMode.Dark : light ? ThemeMode.Light : ThemeMode.System;
+using var dashboard = new DiskDashboard(remaining.FirstOrDefault(), !standard, spatial, mode);
+var options = DuxelApp.Options(dashboard.View, title: "DiskCanopy", width: 1400, height: 880);
 DuxelWindowsApp.Run(options with
 {
-    Window = options.Window with { MinWidth = 760, MinHeight = 530 },
+    Design = ThemeCycle.Design(mode, DuxelWindowsApp.GetSystemColorScheme()),
+    Window = options.Window with { IconData = AppIcon.Data, MinWidth = 930, MinHeight = 680 },
     Debug = options.Debug with
     {
         LogStartupTimings = Environment.GetEnvironmentVariable("DISKCANOPY_TIMINGS") == "1",
