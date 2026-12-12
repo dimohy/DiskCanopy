@@ -48,88 +48,141 @@ internal static class DiskScan
             throw new ArgumentException("Enter a drive, UNC share, or normal folder path.");
         var start = Stopwatch.GetTimestamp();
         var root = new DiskEntry(0, rootPath, null, true);
-        var pending = new Stack<(string Path, DiskEntry Entry)>();
+        // A single worker owns a directory's child list. Only work distribution and
+        // throttled progress are shared. No locks or filesystem calls per file.
+        var workers = Math.Clamp(Environment.ProcessorCount, 2, 8);
+        var pending = new Stack<(string Path, DiskEntry Directory)>();
+        pending.Push((rootPath, root));
         var directories = new List<DiskEntry>();
         var issues = new List<ScanIssue>(16);
         long skipped = 0, files = 0, folders = 0, bytes = 0, nextId = 0;
-        var errors = 0;
+        int errors = 0, active = 0;
         var rootReadable = false;
+        var faulted = false;
         var nextReport = TimeSpan.Zero;
-        pending.Push((rootPath, root));
-        var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
-        try
+
+        void Worker()
         {
-            while (pending.TryPop(out var item) && !stop.IsCancellationRequested)
+            var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
+            var discovered = new List<(string Path, DiskEntry Directory)>();
+            try
             {
-                var (directoryPath, directory) = item;
-                directories.Add(directory);
-                try
+                while (true)
                 {
-                    WindowsDirectory.Read(directoryPath, buffer, stop, (name, attributes, size, allocated) =>
+                    (string Path, DiskEntry Directory) job;
+                    lock (pending)
                     {
-                        if ((attributes & FileAttributes.ReparsePoint) != 0)
-                        {
-                            skipped++;
+                        while (pending.Count == 0 && active != 0 && !faulted && !stop.IsCancellationRequested)
+                            Monitor.Wait(pending);
+                        if (faulted || stop.IsCancellationRequested || !pending.TryPop(out job))
                             return;
-                        }
+                        active++;
+                        directories.Add(job.Directory);
+                    }
 
-                        var isDirectory = (attributes & FileAttributes.Directory) != 0;
-                        var entry = new DiskEntry(++nextId, name, directory, isDirectory);
-                        directory.Children!.Add(entry);
-                        if (isDirectory)
+                    var (folderPath, folder) = job;
+                    discovered.Clear();
+                    long localFiles = 0, localBytes = 0, links = 0;
+                    long id = 0;
+                    void Publish()
+                    {
+                        files += localFiles;
+                        bytes += localBytes;
+                        localFiles = localBytes = 0;
+                        if (progress is not null && Stopwatch.GetElapsedTime(start) >= nextReport)
                         {
-                            ++folders;
-                            ++directory.FolderCount;
-                            pending.Push((Path.Join(directoryPath, name), entry));
+                            nextReport = Stopwatch.GetElapsedTime(start) + TimeSpan.FromMilliseconds(100);
+                            progress(new(files, folders, bytes, errors));
                         }
-                        else
-                        {
-                            ++files;
-                            ++directory.FileCount;
-                            bytes += size;
-                            directory.LogicalBytes += size;
-                            directory.AllocatedBytes += allocated;
-                            entry.LogicalBytes = size;
-                            entry.AllocatedBytes = allocated;
-                        }
+                    }
 
-                        if (progress is not null && ((files + folders) & 127) == 0)
+                    try
+                    {
+                        WindowsDirectory.Read(folderPath, buffer, stop, (name, attributes, size, allocated) =>
                         {
-                            var now = Stopwatch.GetElapsedTime(start);
-                            if (now >= nextReport)
+                            if ((attributes & FileAttributes.ReparsePoint) != 0)
                             {
-                                nextReport = now + TimeSpan.FromMilliseconds(80);
-                                progress(new(files, folders, bytes, errors));
+                                links++;
+                                return;
                             }
-                        }
-                    });
 
-                    if (ReferenceEquals(root, directory))
-                        rootReadable = true;
-                }
-                catch (IOException ex)
-                {
-                    errors++;
-                    if (issues.Count < 16)
-                        issues.Add(new(directoryPath, ex.Message));
+                            var isFolder = (attributes & FileAttributes.Directory) != 0;
+                            if ((id & 1023) == 0)
+                                id = Interlocked.Add(ref nextId, 1024) - 1024;
+                            var child = new DiskEntry(++id, name, folder, isFolder);
+                            folder.Children!.Add(child);
+                            if (isFolder)
+                            {
+                                folder.FolderCount++;
+                                discovered.Add((Path.Join(folderPath, name), child));
+                            }
+                            else
+                            {
+                                folder.FileCount++;
+                                folder.LogicalBytes += child.LogicalBytes = size;
+                                folder.AllocatedBytes += child.AllocatedBytes = allocated;
+                                localBytes += size;
+                                if (++localFiles == 2048 && progress is not null)
+                                    lock (pending) Publish();
+                            }
+                        });
+                        if (folder == root)
+                            rootReadable = true;
+                    }
+                    catch (IOException ex)
+                    {
+                        lock (pending)
+                        {
+                            errors++;
+                            if (issues.Count < 16)
+                                issues.Add(new(folderPath, ex.Message));
+                        }
+                    }
+                    lock (pending)
+                    {
+                        foreach (var child in discovered)
+                            pending.Push(child);
+                        skipped += links;
+                        folders += discovered.Count;
+                        active--;
+                        Publish();
+                        if (discovered.Count > 0 || active == 0 || stop.IsCancellationRequested)
+                            Monitor.PulseAll(pending);
+                    }
                 }
             }
-
-            // A reverse walk publishes the subtree totals only after its children have been counted.
-            for (var index = directories.Count - 1; index >= 0; index--)
+            catch
             {
-                var entry = directories[index];
-                if (entry.Parent is not { } parent)
-                    continue;
-                parent.FileCount += entry.FileCount;
-                parent.FolderCount += entry.FolderCount;
-                parent.LogicalBytes += entry.LogicalBytes;
-                parent.AllocatedBytes += entry.AllocatedBytes;
+                lock (pending)
+                {
+                    faulted = true;
+                    Monitor.PulseAll(pending);
+                }
+                throw;
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
             }
         }
-        finally
+
+        using var wake = stop.Register(() => { lock (pending) Monitor.PulseAll(pending); });
+        // Dedicated readers avoid starving the render loop or queued thread-pool work.
+        var readers = new Task[workers];
+        for (int i = 0; i < readers.Length; i++)
+            readers[i] = Task.Factory.StartNew(Worker, CancellationToken.None,
+                TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        Task.WhenAll(readers).GetAwaiter().GetResult();
+
+        // Every parent was dequeued before its children, even on cancellation.
+        for (int i = directories.Count - 1; i > 0; --i)
         {
-            ArrayPool<byte>.Shared.Return(buffer);
+            var entry = directories[i];
+            var parent = entry.Parent!;
+            parent.FileCount += entry.FileCount;
+            parent.FolderCount += entry.FolderCount;
+            parent.LogicalBytes += entry.LogicalBytes;
+            parent.AllocatedBytes += entry.AllocatedBytes;
         }
 
         progress?.Invoke(new(files, folders, bytes, errors));

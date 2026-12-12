@@ -1,17 +1,29 @@
 # DiskCanopy
 
-> Windows disk-usage explorer and a runnable Duxel Fluent 2 Compact example.
+> Read-only disk usage explorer for Windows. The app uses Duxel Fluent 2 in Compact and Standard densities.
 
-## Start here
+## Read first
 
-- [Project README](README.md): Installation, commands, and verification.
-- [Fluent 2 Compact guide](docs/fluent2-compact.md): Versioned APIs, density, virtual rows, and frame wakeups.
-- [Fluent 2 Compact 가이드](docs/fluent2-compact.ko.md): 버전에 맞는 API, 행 간격, 가상 목록, 스캔 결과 갱신.
-- [Scan contract](docs/research.md): Evidence, metrics, and implementation limits.
+- [English guide](README.md) · [한국어 사용법](README.ko.md)
+- [Fluent 2 implementation](docs/fluent2-compact.md) · [화면 구현과 검증](docs/fluent2-compact.ko.md)
+- [Counting rules and performance measurements](docs/research.md)
+- [Contributor instructions](AGENTS.md) · [SDK](global.json) · [Duxel source references](DiskCanopy.csproj)
 
-## Source
+## Follow the data
 
-- [App entry point](Program.cs): Windows host and CLI.
-- [Dashboard](DiskDashboard.cs): Fluent controls, virtual lists, and distribution.
-- [Row presentation](RowNamePresentation.cs): Fluent typography, colors, and focus.
-- [Upstream Duxel index](https://raw.githubusercontent.com/dimohy/Duxel/main/llms.txt): Locate related upstream documentation. Check API signatures at the tag matching the app.
+- [Program.cs](Program.cs) selects CLI or window mode and the initial theme.
+- [WindowsDirectory.cs](WindowsDirectory.cs) obtains directory metadata. [DiskScan.cs](DiskScan.cs) schedules readers and rolls up directory totals.
+- [DiskDashboard.cs](DiskDashboard.cs) applies results, owns navigation history and updates the two virtual lists.
+- [CanopyLayout.cs](CanopyLayout.cs) returns the pane rectangles. [RowNamePresentation.cs](RowNamePresentation.cs) draws the outline and table names. [DisplayText.cs](DisplayText.cs) handles unsupported glyphs.
+- [Treemap.cs](Treemap.cs) partitions the data. [DiskDashboard.Map.cs](DiskDashboard.Map.cs) renders 2D and 3D tiles and resolves pointer input.
+
+## Find a command
+
+- [Toolbar and shortcuts](DiskDashboard.Toolbar.cs) · [Icon buttons](FluentCommands.cs) · [Theme cycle and circular reveal](DiskDashboard.Theme.cs)
+- [Drive picker and start screen](DiskDashboard.Drives.cs) · [Headers and status](DiskDashboard.Chrome.cs) · [Window icon](AppIcon.cs)
+
+## Reproduce a result
+
+- [Synthetic folders](tests/New-Demo.ps1) · [CLI assertions](tests/Test-Scan.ps1) · [Real window test](tests/Test-Window.ps1)
+- [Layout, input and scan tests](tests/DiskCanopy.Checks/Contracts.cs) · [Native screenshots](tests/DiskCanopy.Checks/Program.cs)
+- [Apache 2.0](LICENSE) · [Distribution notice](NOTICE) · [Third-party notices](THIRD-PARTY-NOTICES.txt)

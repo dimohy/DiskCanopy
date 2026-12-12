@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0-windows7.0": {
+      "Clipper2": {
+        "type": "Transitive",
+        "resolved": "2.0.0",
+        "contentHash": "2X23RZxJrjRjOSZc20aqXY9jpmHLekDRy4PIMfrsi2LPNzxFYlnuqzX/nLdk77fbURHUeX+gMhUn2a1z9/wMTQ=="
+      },
+      "FreeTypeSharp": {
+        "type": "Transitive",
+        "resolved": "3.1.0",
+        "contentHash": "w0pPUztBFVokuvML8G55SM1HeycyzQQqC/NV3rWdyGOPi/rtVm1vE6UAQ7v4VYzVWoP59KM8O56qH89zJY5T+g=="
+      },
+      "Markdig": {
+        "type": "Transitive",
+        "resolved": "1.4.0",
+        "contentHash": "lLhaiI/mNDTNzgLqnmknhf4LjgTqOAyjx5+GNz0X3AxYMxUhmFppF2WVMdER+SDqwhE5wUF1pzs/cuLwFxs7xA=="
+      },
+      "System.IO.Hashing": {
+        "type": "Transitive",
+        "resolved": "10.0.13",
+        "contentHash": "ZlcywyQ7FJmgOV2nctdfOEPGS0kRK8T2CdOoPr6F4HPYpmjSo6GQfj3yTyOzNO6B+2U84/JKSPkJJMWqLmVsMw=="
+      },
+      "diskcanopy": {
+        "type": "Project",
+        "dependencies": {
+          "Duxel.App": "[0.4.773, )",
+          "Duxel.Core": "[0.4.773, )",
+          "Duxel.Fluent2": "[0.4.773, )",
+          "Duxel.Platform.Windows": "[0.4.773, )",
+          "Duxel.Windows.App": "[0.4.773, )"
+        }
+      },
+      "duxel.app": {
+        "type": "Project",
+        "dependencies": {
+          "Clipper2": "[2.0.0, )",
+          "Markdig": "[1.4.0, )",
+          "System.IO.Hashing": "[10.0.13, )"
+        }
+      },
+      "duxel.core": {
+        "type": "Project",
+        "dependencies": {
+          "Clipper2": "[2.0.0, )",
+          "Markdig": "[1.4.0, )",
+          "System.IO.Hashing": "[10.0.13, )"
+        }
+      },
+      "duxel.fluent2": {
+        "type": "Project",
+        "dependencies": {
+          "Duxel.App": "[0.4.773, )"
+        }
+      },
+      "duxel.platform.windows": {
+        "type": "Project",
+        "dependencies": {
+          "Duxel.Core": "[0.4.773, )",
+          "FreeTypeSharp": "[3.1.0, )"
+        }
+      },
+      "duxel.windows.app": {
+        "type": "Project",
+        "dependencies": {
+          "Duxel.App": "[0.4.773, )",
+          "FreeTypeSharp": "[3.1.0, )"
+        }
+      }
+    }
+  }
+}

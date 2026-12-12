@@ -10,6 +10,8 @@ Set-Content -LiteralPath $marker -Value 'DiskCanopy synthetic fixture'
 $files = [ordered]@{
     'Alpha/large.dat' = 128KB
     'Alpha/tiny.txt' = 3
+    # Keep the UI test folder visible even in the shortest standard-density details pane.
+    'Alpha/assets.bin' = 9MB
     'Beta/Sub/data.bin' = 6MB
     'Archive/2025/records.zip' = 15MB
     'Archive/2026/snapshot.zip' = 6MB

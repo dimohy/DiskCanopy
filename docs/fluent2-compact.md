@@ -1,43 +1,42 @@
-# Build a compact desktop tool with Duxel Fluent 2
+# A resizable Fluent 2 workspace
 
-[DiskCanopy](../README.md) is a runnable Windows example using public Duxel 0.4.4 packages. Use its [project file](../DiskCanopy.csproj), [entry point](../Program.cs), and [dashboard](../DiskDashboard.cs) together. The package version determines where the Fluent APIs live. The 0.4.4 runtime supplies the `Duxel.Core.Fluent` factories. Check the [matching source tag](https://github.com/dimohy/Duxel/tree/v0.4.4) before adopting signatures from another version.
+[DiskCanopy](../README.md) · [한국어](fluent2-compact.ko.md)
 
-[한국어](fluent2-compact.ko.md)
+The [project](../DiskCanopy.csproj) builds against Duxel 0.4.773 source. Use the checkout resolved by `DuxelRoot` to verify signatures. The app consumes `Duxel.Fluent2` and passes both Fluent icon maps to the source generator. [Program.cs](../Program.cs) chooses the initial design, the window icon and a minimum size of 930 × 680.
 
-## Choose density by area
+## Use a single density preset
 
-Use normal-size Fluent commands for the main toolbar. Use `Fluent.Text(Text.Caption1, …)` for dense data and `Fluent.Text(Text.Title2, …)` for the page heading. The example uses 26 px rows for Compact and 34 px rows for comfortable. The source sets the virtual row extent and the name button's height from that selection.
+[DiskDashboard](../DiskDashboard.cs) keeps the active folder, history, query, selected file and preferred sizes. It chooses `Fluent2Density.Compact` or `Fluent2Density.Standard` for the entire frame. These are Duxel presets in logical units.
 
-To try the pattern in a small app, use the SDK and references in [DiskCanopy.csproj](../DiskCanopy.csproj) and put this in `Program.cs`.
+| Preset | Edge inset | Toolbar | Button | Gap between commands | Input | Row | Divider |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Compact | 8 | 40 | 28 | 4 | 24 | 26 | 8 |
+| Standard | 16 | 56 | 36 | 6 | 32 | 34 | 12 |
 
-```csharp
-using Duxel.App;
-using Duxel.Core;
-using Duxel.Windows.App;
+[The toolbar](../DiskDashboard.Toolbar.cs) shows the folder path as a label until it is edited. Pass the preset's `Toolbar` to the view group to keep the selected backgrounds separate. [Icon commands](../FluentCommands.cs) have accessible names and tooltips. Match the row height to the extent in each virtual list. Convert offsets through the row index on a density change to keep the same item in view. [RowNamePresentation](../RowNamePresentation.cs) paints chevrons, file and folder icons, focus and selection.
 
-var message = "Ready";
-var title = Fluent.Text(Text.Title2, "Workspace");
-var label = Fluent.Text(Text.Caption1, () => message);
-var refresh = Fluent.Button("Refresh", () => message = "Updated just now");
-var actions = Dux.Row(new(Spacing: 8, CrossAxisAlignment: UiCrossAxisAlignment.Center),
-    refresh, label);
-var body = Dux.Column(new(Spacing: 6, MainAxisSize: UiMainAxisSize.Min),
-    title, actions);
-DuxelWindowsApp.Run(DuxelApp.Options(body, title: "Workspace", width: 800, height: 500));
+## Measure each pane once
+
+1. Call `density.BeginRoot(ui, edgeToEdge: true)` before the first control. Read the screen origin and available size once. Apply the inset only to the contents of the full-width bars and the work area.
+2. [CanopyLayout](../CanopyLayout.cs) calls `ui.Splitter` for columns, then again for rows inside the right pane. It uses the returned `First` and `Second` bounds for both the header and body of each pane. Moving the cursor can change where the next line starts.
+3. Keep the preferred fractions outside the frame. The initial tree width is 28% within density-specific limits. The map receives 66% of the remaining height when the table is visible. Dragging sets the preferred fraction, and double-clicking resets it. A narrow window can temporarily constrain a pane.
+4. Use `Dux.SplitView` with a bound ratio when the two panes can be expressed as ordinary child views. DiskCanopy uses the immediate API because its map needs the same coordinates for rendering and hit testing.
+
+## Keep the view responsive
+
+[The scanner](../DiskScan.cs) reports progress at intervals and wakes the UI on completion. [Drive selection](../DiskDashboard.Drives.cs) queues a new root if a scan is running. The old result cannot overwrite the next selection. [The treemap layout](../Treemap.cs) keeps the largest weights per group and aggregates the rest. Resizing reuses the ranking. [The map renderer](../DiskDashboard.Map.cs) uses the same traversal order for depth and picking. The back stack keeps filters, measures, row offsets and the camera.
+
+[The theme toggle](../DiskDashboard.Theme.cs) binds one `UiToggle` to an enum. A moon means Dark, a sun means Light and a monitor means System. Keep the choice separate from the displayed colors. Read `ui.SystemColorScheme` when following the host. Compare the requested style first, then pass the button center to `UiThemeTransition` only if the colors change. Switching from System to an identical Dark choice still updates the icon. Forced colors and reduced motion take priority.
+
+## Check the actual window
+
+Run the [verification commands](../README.md#verify) first. The [input checks](../tests/DiskCanopy.Checks/Contracts.cs) exercise both densities at 100%, 125% and 150%, including drive changes and simulated Windows color preferences. Use the [window harness](../tests/DiskCanopy.Checks/Program.cs) to capture its own Vulkan window on the interactive desktop.
+
+```powershell
+dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/compact.png 1400 880 --system
+dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/standard.png 1400 880 --standard --light
+dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/narrow.png 930 680 --standard --3d --light
+dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/transition.png 1400 880 --cycle
 ```
 
-[DiskDashboard.PickFolder](../DiskDashboard.cs) shows how to add a native folder picker to the running session. Start with the host's `Design` and `Theme` defaults, then check the system light, dark, and contrast settings before overriding theme roles.
-
-## Realize only the visible rows
-
-Use `Dux.VirtualList` for large results. Supply a stable key for each item. In [DiskDashboard](../DiskDashboard.cs), the key combines the scan generation with the entry ID. Sorting and filtering can then reorder a result while preserving each visible entry's identity. `Create` constructs the row. `Bind` updates the existing row. After changing the projection, set `ItemCount` and call `Refresh()`.
-
-Return one layout root from each row's `Build` method. The example uses `Dux.Row`, `Dux.Expanded`, and `Dux.SizedBox` so each column receives its own allocation. Retain an owned row through `context.Child(key, factory)` on every build. For the name action, [RowNamePresentation](../RowNamePresentation.cs) uses Fluent typography and theme colors while `UiReleaseButtonBehavior` supplies keyboard and pointer activation. The custom painter clips to the assigned cell and draws a focus outline.
-
-## Wake the app when data changes
-
-Disk I/O runs on a worker. The worker requests a frame via `DuxelApp.RequestFrame()` after publishing progress or completing. The UI applies the result and updates widget state inside the render callback. The idle platform loop can wait for the next event between updates.
-
-## Verify an adaptation
-
-Build with `dotnet restore --locked-mode` and `dotnet build -c Release --no-restore`. Run the actual window and verify measured row spacing, focus, scrolling, resizing, and data refresh. [Test-Window.ps1](../tests/Test-Window.ps1) exercises the published package's Windows accessibility surface.
+The last command requests a transition after the first frame. Capture timing depends on the compositor and motion settings. Check that the new colors spread from the far-right icon. Inspect the narrow view for truncated commands and compare the tree and map with their headers. Use `--maximized` to inspect a wide screen. Keep `--welcome` and `--drives` captures private if they contain local volume labels.

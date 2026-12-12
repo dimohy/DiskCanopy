@@ -1,15 +1,36 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
+    <OutputType>WinExe</OutputType>
+    <Authors>dimohy</Authors>
+    <Company>dimohy</Company>
+    <Product>DiskCanopy</Product>
+    <Copyright>Copyright 2026 dimohy</Copyright>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <ApplicationIcon>Assets/DiskCanopy.ico</ApplicationIcon>
+    <DuxelRoot Condition="'$(DuxelRoot)' == ''">$(MSBuildThisFileDirectory)../Duxel</DuxelRoot>
     <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**</DefaultItemExcludes>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Duxel.Windows.App" Version="[0.4.4]" />
-    <PackageReference Include="Duxel.App" Version="[0.4.4]" />
+    <None Update="LICENSE;NOTICE;THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(NuGetPackageRoot)/system.io.hashing/10.0.13/THIRD-PARTY-NOTICES.TXT" Link="System.IO.Hashing.ThirdPartyNotices.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets/DiskCanopy.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Assets/DiskCanopy.ico" LogicalName="DiskCanopy.ico" />
+    <AdditionalFiles Include="$(DuxelRoot)/src/Duxel.Fluent2/Assets/FluentIcons/*.json" />
+    <Compile Remove="tests/**/*.cs" />
+    <InternalsVisibleTo Include="DiskCanopy.Checks" />
+    <ProjectReference Include="$(DuxelRoot)/src/Duxel.Core/Duxel.Core.csproj" />
+    <ProjectReference Include="$(DuxelRoot)/src/Duxel.App/Duxel.App.csproj" />
+    <ProjectReference Include="$(DuxelRoot)/src/Duxel.Platform.Windows/Duxel.Platform.Windows.csproj" />
+    <ProjectReference Include="$(DuxelRoot)/src/Duxel.Windows.App/Duxel.Windows.App.csproj" />
+    <ProjectReference Include="$(DuxelRoot)/src/Duxel.Fluent2/Duxel.Fluent2.csproj" />
+    <ProjectReference Include="$(DuxelRoot)/src/Duxel.Core.Dsl.Generator/Duxel.Core.Dsl.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

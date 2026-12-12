@@ -4,7 +4,10 @@ Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase
 $project = Split-Path $PSScriptRoot
 $app = Join-Path $project "bin/$Configuration/net10.0-windows/DiskCanopy.exe"
 $folderPath = (Resolve-Path -LiteralPath $Folder).Path
-$process = Start-Process -FilePath $app -ArgumentList ('"' + $folderPath + '"') -WorkingDirectory $project -PassThru
+$logRoot = Join-Path $project 'artifacts/window-test'
+New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
+$process = Start-Process -FilePath $app -ArgumentList ('"' + $folderPath + '"') -WorkingDirectory $project -PassThru `
+    -RedirectStandardError (Join-Path $logRoot 'errors.log') -RedirectStandardOutput (Join-Path $logRoot 'output.log')
 
 function Wait-For([scriptblock]$Probe, [string]$Description) {
     $deadline = [datetime]::UtcNow.AddSeconds(10)
@@ -49,7 +52,7 @@ try {
     $compactDelta = Get-RowPitch $table
     if ($compactDelta -ne 26) { throw "Expected compact rows 26 px apart, got $compactDelta." }
     (Find-Element 'Compact rows').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
-    $null = Wait-For { (Get-RowPitch $table) -eq 34 } 'comfortable row height'
+    $null = Wait-For { (Get-RowPitch $table) -eq 34 } 'standard row height'
 
     Invoke-Control (Find-Element 'Expand Beta' $outline)
     $null = Wait-For { Find-Element 'Sub' $outline } 'expanded Beta outline'
@@ -70,7 +73,7 @@ try {
     $null = Wait-For { Find-Element 'Alpha' $table } 'return to the parent folder'
     Invoke-Control (Find-Element 'Scan')
     $null = Wait-For { Find-Element 'Beta' $table } 'rescan results'
-    'Windows UI checks passed. Compact 26 px, comfortable 34 px, expand, collapse, open folder, select file, filter, parent, rescan.'
+    'Windows UI checks passed. Compact 26 px, standard 34 px, expand, collapse, open folder, select file, filter, parent, rescan.'
 }
 finally {
     if (-not $process.HasExited) {
