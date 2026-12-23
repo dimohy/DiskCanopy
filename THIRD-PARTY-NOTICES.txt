@@ -1,4 +1,4 @@
-Duxel 0.4.774 (https://github.com/dimohy/Duxel/tree/v0.4.774)
+Duxel 0.6.5 (https://github.com/dimohy/Duxel/tree/v0.6.5)
 Copyright 2026 dimohy
 
 Duxel code is licensed under the Apache License, Version 2.0.

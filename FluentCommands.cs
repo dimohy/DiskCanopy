@@ -16,6 +16,7 @@ namespace DiskCanopy;
 [UiFluentIcon("panel_bottom", UiFluentIconStyle.Regular, 20)] internal readonly partial struct TableIcon;
 [UiFluentIcon("document", UiFluentIconStyle.Regular, 20)] internal readonly partial struct FileIcon;
 [UiFluentIcon("checkmark", UiFluentIconStyle.Regular, 20)] internal readonly partial struct ConfirmIcon;
+[UiFluentIcon("delete", UiFluentIconStyle.Regular, 20)] internal readonly partial struct RecycleIcon;
 [UiFluentIcon("dismiss", UiFluentIconStyle.Regular, 20)] internal readonly partial struct DismissIcon;
 
 internal static partial class FluentCommands

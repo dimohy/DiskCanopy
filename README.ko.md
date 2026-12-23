@@ -1,8 +1,10 @@
 # DiskCanopy
 
-DiskCanopy는 [Duxel](https://github.com/dimohy/Duxel)의 Fluent 2 컨트롤로 만든 Windows용 디스크 사용량 분석 앱입니다. 드라이브를 선택하면 폴더별 용량에 따라 트리맵이 채워집니다. 큰 사각형을 열어 어떤 파일이 공간을 많이 차지하는지 확인해 보세요. 스캔은 읽기 전용입니다.
+DiskCanopy는 [Duxel](https://github.com/dimohy/Duxel)의 Fluent 2 컨트롤로 만든 Windows용 디스크 사용량 분석 앱입니다. 드라이브를 선택하면 폴더별 용량에 따라 트리맵이 채워집니다. 큰 사각형을 열어 어떤 파일이 공간을 많이 차지하는지 확인해 보세요. 스캔은 읽기 전용이며, 항목을 삭제할 때만 파일이 바뀝니다.
 
 **[Windows x64용 v0.4.1 다운로드](https://github.com/dimohy/DiskCanopy/releases/download/v0.4.1/DiskCanopy-v0.4.1-win-x64.zip)** · [릴리스 노트와 SHA-256](https://github.com/dimohy/DiskCanopy/releases/tag/v0.4.1) · [English](README.md)
+
+이 문서는 저장소에 있는 0.4.2 버전을 기준으로 합니다. v0.4.1 다운로드에는 탐색기와 휴지통 메뉴, 빨라진 스캔, 3D 높이 기능이 들어 있지 않습니다.
 
 ![DiskCanopy v0.4.1에서 예제 폴더를 연 Fluent 2 Compact 화면. 왼쪽에 폴더 트리, 오른쪽에 트리맵과 하위 항목 표가 보입니다.](docs/diskcanopy.png)
 
@@ -23,13 +25,19 @@ ZIP 파일의 압축을 모두 풀고 `DiskCanopy.exe`를 실행하세요. Windo
 | 처음 선택한 위치 다시 스캔 또는 중지 | F5로 다시 스캔합니다. Esc로 중지하면 그때까지 읽은 결과가 남습니다. |
 | 폴더 열기 또는 파일 정보 보기 | 이름이나 타일을 클릭합니다. 트리에서 화살표를 누르면 현재 위치를 유지한 채 하위 폴더를 펼칩니다. |
 | 2D 트리맵 탐색 | 폴더 위에서 휠을 올리면 해당 폴더가 열리고, 내리면 이전 화면으로 돌아갑니다. |
-| 3D 트리맵 회전과 확대·축소 | F8로 전환한 뒤 마우스로 끌어 회전하거나 기울입니다. 트리맵 위에서 휠을 돌리면 포인터를 중심으로 35~800%까지 확대·축소할 수 있습니다. 초기화 아이콘을 누르면 처음 각도와 100% 배율로 돌아갑니다. |
-| 이전 화면으로 돌아가기 | 트리맵을 오른쪽 클릭하거나 Alt+Left를 누릅니다. 폴더, 필터, 스크롤 위치, 집계 기준과 3D 시점이 복원됩니다. |
+| 3D 트리맵 회전과 확대·축소 | F8로 전환한 뒤 아무 곳이나 잡고 끕니다. 잡은 지점이 포인터를 따라 움직이므로 옆으로 끌면 돌아가고 위아래로 끌면 기울어집니다. 휠을 돌리면 포인터를 중심으로 35~800%까지 확대·축소합니다. 초기화 아이콘을 누르면 처음 시점으로 돌아갑니다. |
+| 3D 높이 기준 고르기 | 트리맵 위의 **Height** 목록에서 크기, 파일 수, 마지막 변경 중 하나를 고르거나 F9를 누릅니다. |
+| 탐색기에서 열기 또는 삭제 | 스캔이 끝난 뒤 표의 행, 트리맵의 타일, 트리의 폴더를 오른쪽 클릭합니다. **Open in File Explorer**(파일은 **Show in File Explorer**)나 **Move to Recycle Bin**을 고릅니다. |
+| 이전 화면으로 돌아가기 | Alt+Left를 누르거나, 트리맵을 오른쪽 클릭하고 **Go back**을 고릅니다. 폴더, 필터, 스크롤 위치, 집계 기준과 3D 시점이 복원됩니다. |
 | 상위 폴더 또는 처음 선택한 위치로 이동 | Alt+Up 또는 Alt+Home |
 | 바로 아래 항목 검색 | Ctrl+F를 누릅니다. Esc로 필터나 파일 선택을 해제합니다. |
 | 영역 크기 조절 | 경계선을 끌어서 조절하고 두 번 클릭해 초기화합니다. 경계선에 포커스를 두고 방향키, Home, End를 써도 됩니다. |
 | 일반·Compact 모드 전환 또는 표 표시·숨기기 | Ctrl+Shift+C 또는 Ctrl+D |
 | 테마 전환 | 오른쪽 끝 아이콘을 누르거나 Ctrl+T로 다크 → 라이트 → 시스템 순으로 바꿉니다. |
+
+**3D에서는 두 가지 기준을 한 번에 비교할 수 있습니다.** 기둥의 넓이는 지금 고른 집계 기준을 나타내고, 높이는 다른 기준을 나타낼 수 있습니다. **Height: last change**를 고르면 오랫동안 바뀌지 않은 큰 파일이 넓고 높은 기둥으로 드러납니다. 폴더는 안에서 가장 최근에 바뀐 파일의 날짜를 따릅니다. 높이의 최대값은 보이는 파일에 맞춰 4주, 1년, 3년 중에서 정해지고, 기둥의 가로선이 그 기간을 나눕니다. **Height: size**와 **Height: files**에서는 같은 폴더에서 가장 큰 항목과 비교해 높이를 정합니다. 큰 항목에는 이름표가 붙고, 기둥을 가리키면 다른 기둥에 가려진 부분까지 윤곽선이 나타납니다.
+
+**Move to Recycle Bin**은 확인 창 없이 항목을 휴지통으로 옮깁니다. 옮긴 항목은 휴지통에서 복원할 수 있습니다. 휴지통이 없는 위치에 있거나 휴지통 한도보다 큰 항목은 영구 삭제할지 묻습니다. **Delete permanently**를 누르면 복원할 수 없게 삭제하고, **Cancel**을 누르면 그대로 둡니다. 처음 스캔한 위치 자체는 삭제할 수 없습니다. 공간을 확보하려면 휴지통을 비우세요.
 
 달, 해, 모니터 아이콘은 각각 다크, 라이트, 시스템 설정을 뜻합니다. 색상이 달라지면 아이콘에서 새 테마가 원형으로 퍼집니다. Windows에서 동작 줄이기를 설정하면 이 효과를 생략합니다. 실행할 때 폴더 경로와 함께 `--standard`, `--3d`를 지정할 수 있습니다. 테마 옵션은 `--dark`, `--light`, `--system` 중 하나를 사용하세요.
 
@@ -43,7 +51,7 @@ PowerShell에서 JSON 결과를 보려면 압축을 푼 폴더에서 다음 명�
 
 ## Windows에서 빌드하기
 
-개발용 빌드에는 [global.json](global.json)에 지정한 .NET SDK와 .NET 10 런타임이 필요합니다. [프로젝트](DiskCanopy.csproj)는 기본적으로 NuGet에서 [Duxel 0.4.774](https://github.com/dimohy/Duxel/releases/tag/v0.4.774) 패키지를 받습니다.
+개발용 빌드에는 [global.json](global.json)에 지정한 .NET SDK와 .NET 10 런타임이 필요합니다. [프로젝트](DiskCanopy.csproj)는 기본적으로 NuGet에서 [Duxel 0.6.5](https://github.com/dimohy/Duxel/releases/tag/v0.6.5) 패키지를 받습니다.
 
 ```powershell
 dotnet restore --locked-mode
@@ -75,13 +83,21 @@ Visual Studio의 C++를 사용한 데스크톱 개발 워크로드 등 [Native A
 
 ```powershell
 pwsh -NoProfile -File scripts/New-WindowsRelease.ps1
-$release = 'artifacts/DiskCanopy-v0.4.1-win-x64'
-Expand-Archive "$release/DiskCanopy-v0.4.1-win-x64.zip" -DestinationPath $release
+$release = 'artifacts/DiskCanopy-v0.4.2-win-x64'
+Expand-Archive "$release/DiskCanopy-v0.4.2-win-x64.zip" -DestinationPath $release
 pwsh -NoProfile -File tests/Test-Window.ps1 -Folder artifacts/demo -Executable "$release/DiskCanopy/DiskCanopy.exe"
+```
+
+### 탐색기 드라이브 메뉴에 추가하기
+
+앱을 계속 둘 폴더에 압축을 푼 뒤 PowerShell 7에서 [메뉴 등록 스크립트](scripts/Set-DriveMenu.ps1)를 실행하세요. 현재 사용자의 드라이브 오른쪽 클릭 메뉴에 DiskCanopy가 추가됩니다. Windows 11에서는 **추가 옵션 표시**(Shift+F10) 안에 나타납니다. 메뉴에서 빼려면 `-Remove`를 붙여 실행하세요.
+
+```powershell
+pwsh -NoProfile -File scripts/Set-DriveMenu.ps1 -Executable 'C:\Tools\DiskCanopy\DiskCanopy.exe'
 ```
 
 ## 라이선스
 
 **dimohy**가 만들었습니다. DiskCanopy는 [Apache License 2.0](LICENSE)을 따릅니다. 앱을 배포할 때 [NOTICE](NOTICE)와 [타사 라이선스 안내](THIRD-PARTY-NOTICES.txt)를 함께 제공하세요.
 
-이 버전은 [Duxel 0.4.774](https://github.com/dimohy/Duxel/tree/v0.4.774)를 사용합니다. ZIP 파일에는 Duxel의 [Apache 2.0 전문](https://github.com/dimohy/Duxel/blob/v0.4.774/LICENSE)과 [dimohy 저작권 고지](https://github.com/dimohy/Duxel/blob/v0.4.774/NOTICE)를 각각 `Duxel.LICENSE.txt`와 `Duxel.NOTICE.txt`로 넣었습니다. 외부 아이콘과 글꼴, 라이브러리에는 각각의 라이선스가 적용됩니다.
+이 버전은 [Duxel 0.6.5](https://github.com/dimohy/Duxel/tree/v0.6.5)를 사용합니다. ZIP 파일에는 Duxel의 [Apache 2.0 전문](https://github.com/dimohy/Duxel/blob/v0.6.5/LICENSE)과 [dimohy 저작권 고지](https://github.com/dimohy/Duxel/blob/v0.6.5/NOTICE)를 각각 `Duxel.LICENSE.txt`와 `Duxel.NOTICE.txt`로 넣었습니다. 외부 아이콘과 글꼴, 라이브러리에는 각각의 라이선스가 적용됩니다.

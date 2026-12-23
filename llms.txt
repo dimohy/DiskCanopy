@@ -1,6 +1,6 @@
 # DiskCanopy
 
-> Read-only disk usage explorer for Windows. The app uses [Duxel](https://github.com/dimohy/Duxel) Fluent 2 in Compact and Standard densities.
+> Disk usage explorer for Windows with read-only scanning. The app uses [Duxel](https://github.com/dimohy/Duxel) Fluent 2 in Compact and Standard densities.
 
 ## Read first
 
@@ -15,8 +15,9 @@
 - [WindowsDirectory.cs](WindowsDirectory.cs) obtains directory metadata. [DiskScan.cs](DiskScan.cs) schedules readers and rolls up directory totals.
 - [ScanPreview.cs](ScanPreview.cs) accumulates changes from readers. [DiskDashboard.Scan.cs](DiskDashboard.Scan.cs) takes the latest snapshot, detects slow updates and handles cancellation and queued drive changes.
 - [DiskDashboard.cs](DiskDashboard.cs) draws proportional backgrounds, owns navigation history and updates the two virtual lists.
+- [DiskDashboard.Items.cs](DiskDashboard.Items.cs) opens the item menu and removes recycled entries from the totals. [WindowsShell.cs](WindowsShell.cs) opens File Explorer and moves items to the Recycle Bin or deletes them after confirmation.
 - [CanopyLayout.cs](CanopyLayout.cs) returns the pane rectangles. [RowNamePresentation.cs](RowNamePresentation.cs) draws the outline and table names. [DisplayText.cs](DisplayText.cs) handles unsupported glyphs.
-- [Treemap.cs](Treemap.cs) partitions the data and projects the 3D camera at a uniform scale. [DiskDashboard.Map.cs](DiskDashboard.Map.cs) renders 2D and 3D tiles and resolves pointer input.
+- [Treemap.cs](Treemap.cs) partitions the data and sets the column heights. [MapCamera.cs](MapCamera.cs) projects the 3D view, zooms at the pointer and turns drags into rotation. [DiskDashboard.Map.cs](DiskDashboard.Map.cs) draws the 2D tiles and resolves pointer input. [DiskDashboard.Columns.cs](DiskDashboard.Columns.cs) draws the 3D columns, labels and legend.
 
 ## Find a command
 
@@ -26,7 +27,8 @@
 ## Reproduce a result
 
 - [Synthetic folders](tests/New-Demo.ps1) · [CLI assertions](tests/Test-Scan.ps1) · [Real window test](tests/Test-Window.ps1)
-- [Layout, input and scan tests](tests/DiskCanopy.Checks/Contracts.cs) · [Intermediate and final counts](tests/DiskCanopy.Checks/PreviewChecks.cs) · [Native screenshots](tests/DiskCanopy.Checks/Program.cs)
+- [Layout, input and scan tests](tests/DiskCanopy.Checks/Contracts.cs) · [Recycle Bin safety](tests/DiskCanopy.Checks/ShellChecks.cs) · [Intermediate and final counts](tests/DiskCanopy.Checks/PreviewChecks.cs) · [Native screenshots](tests/DiskCanopy.Checks/Program.cs)
 - [Windows package steps](README.md#create-the-windows-release) · [NativeAOT, UPX and ZIP](scripts/New-WindowsRelease.ps1) · [Native lock](packages.native.lock.json)
+- [Explorer drive menu](scripts/Set-DriveMenu.ps1)
 - [Apache 2.0](LICENSE) · [Distribution notice](NOTICE) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
-- [Duxel 0.4.774 license](https://github.com/dimohy/Duxel/blob/v0.4.774/LICENSE) · [Duxel attribution](https://github.com/dimohy/Duxel/blob/v0.4.774/NOTICE)
+- [Duxel 0.6.5 license](https://github.com/dimohy/Duxel/blob/v0.6.5/LICENSE) · [Duxel attribution](https://github.com/dimohy/Duxel/blob/v0.6.5/NOTICE)

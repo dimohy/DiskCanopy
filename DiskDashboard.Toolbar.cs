@@ -10,7 +10,7 @@ internal sealed partial class DiskDashboard
     private sealed class Tools : IDisposable
     {
         public readonly UiWidget Open, Scan, Stop, Back, Parent, Root, Reset, Views, Confirm, Dismiss;
-        public readonly UiFluentSelect MetricPicker;
+        public readonly UiFluentSelect MetricPicker, HeightPicker;
         public readonly UiTooltip<UiHoverFocusTooltipBehavior, UiFluentTooltipPresentation> Theme;
         public readonly UiFluentSearchBox Filter;
         public readonly UiWidget Location;
@@ -46,6 +46,11 @@ internal sealed partial class DiskDashboard
             }), [new("Allocated", "Allocated size"), new("Logical", "File size"), new("Files", "File count"), new("Name", "Name")],
                 new(Width: compact ? 144 : 164, Size: size.DropdownSize,
                     Appearance: UiInputAppearance.FilledDarker));
+            HeightPicker = Fluent.Select("Column height", new UiBinding<string?>(() => owner._height.ToString(), value =>
+            {
+                if (Enum.TryParse<HeightMeasure>(value, out var height)) owner.SetHeight(height);
+            }), [new("Size", "Height: size"), new("Files", "Height: files"), new("Age", "Height: last change")],
+                new(Width: compact ? 172 : 204, Size: size.DropdownSize, Appearance: UiInputAppearance.FilledDarker));
             Filter = Fluent.SearchBox("Filter current folder", new UiBinding<string>(() => owner._query, owner.FilterFolder),
                 options: new UiSearchBoxOptions(Width: 176, Size: size.SearchBoxSize,
                     Appearance: UiInputAppearance.FilledDarker, Placeholder: "Filter folder")
@@ -79,7 +84,7 @@ internal sealed partial class DiskDashboard
 
         public void Dispose()
         {
-            foreach (var item in new UiWidget[] { Open, Scan, Stop, Back, Parent, Root, Views, MetricPicker, Filter,
+            foreach (var item in new UiWidget[] { Open, Scan, Stop, Back, Parent, Root, Views, MetricPicker, HeightPicker, Filter,
                 PathButton, Location, Confirm, Dismiss, Reset, Theme })
                 item.Dispose();
         }
@@ -153,7 +158,7 @@ internal sealed partial class DiskDashboard
         var keys = ui.GetKeyModifiers();
         bool Key(UiKey key) => ui.IsKeyPressed(key, repeat: false);
         if (keys == KeyModifiers.Ctrl && Key(UiKey.G)) { ToggleDrives(); return; }
-        if (_drivesOpen.Value) return;
+        if (_drivesOpen.Value || OverlayOpen) return;
         if (keys == KeyModifiers.Ctrl)
         {
             if (Key(UiKey.O)) PickFolder();
@@ -170,6 +175,8 @@ internal sealed partial class DiskDashboard
             if (Key(UiKey.Home)) Navigate(_result?.Root);
         }
         if (keys == KeyModifiers.None && Key(UiKey.F8)) ChangeProjection(!_in3D);
+        if (keys == KeyModifiers.None && Key(UiKey.F9) && _in3D)
+            SetHeight((HeightMeasure)(((int)_height + 1) % 3));
         if (keys == KeyModifiers.None && Key(UiKey.F5)) Rescan();
         if (Key(UiKey.Escape))
         {
@@ -271,6 +278,7 @@ internal sealed partial class DiskDashboard
         }
         ui.SetCursorScreenPos(new(selectX, centerY));
         tools.MetricPicker.Render(ui);
+        _listOpen |= tools.MetricPicker.IsOpen;
         ui.SetCursorScreenPos(new(optionsX, top - padding.Top));
         tools.Views.Render(ui);
         draw.AddRectFilled(new(themeX - 7, top + 5, 1, side - 10), divider);

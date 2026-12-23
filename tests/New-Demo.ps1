@@ -24,10 +24,19 @@ $files = [ordered]@{
     'Reports/summary.txt' = 10KB
     'readme.txt' = 512
 }
+# Days since the last change, so the 3D view can show old and recent files.
+$ages = @{
+    'Alpha/assets.bin' = 40; 'Alpha/large.dat' = 40; 'Beta/Sub/data.bin' = 420
+    'Archive/2025/records.zip' = 980; 'Archive/2026/snapshot.zip' = 610; 'Design/stencils.dat' = 250
+    'Design/exports/sample.dat' = 700; 'Documentation/guides.dat' = 520; 'Workspace/results.bin' = 3
+    'Samples/samples.dat' = 1300; 'Downloads/setup.bin' = 860
+}
+$now = [DateTime]::UtcNow
 foreach ($file in $files.GetEnumerator()) {
     $path = Join-Path $destination $file.Key
     New-Item -ItemType Directory -Path (Split-Path $path) -Force | Out-Null
     $stream = [IO.File]::Open($path, [IO.FileMode]::Create)
     try { $stream.SetLength($file.Value) } finally { $stream.Dispose() }
+    [IO.File]::SetLastWriteTimeUtc($path, $now.AddDays(-[int]$ages[$file.Key]))
 }
 $destination

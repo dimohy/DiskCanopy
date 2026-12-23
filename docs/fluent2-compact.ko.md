@@ -2,7 +2,7 @@
 
 [DiskCanopy](../README.ko.md) · [English](fluent2-compact.md)
 
-[프로젝트](../DiskCanopy.csproj)는 NuGet에서 Duxel 0.4.774을 받습니다. API는 [같은 버전의 소스](https://github.com/dimohy/Duxel/tree/v0.4.774/src)에서 확인하세요. `Duxel.Fluent2`에서 제공하는 아이콘과 컨트롤을 사용합니다. [Program.cs](../Program.cs)에서 처음 적용할 테마와 창 아이콘을 고르고 최소 창 크기를 930 × 680으로 설정합니다.
+[프로젝트](../DiskCanopy.csproj)는 NuGet에서 Duxel 0.6.5를 받습니다. API는 [같은 버전의 소스](https://github.com/dimohy/Duxel/tree/v0.6.5/src)에서 확인하세요. `Duxel.Fluent2`에서 제공하는 아이콘과 컨트롤을 사용합니다. [Program.cs](../Program.cs)에서 처음 적용할 테마와 창 아이콘을 고르고 최소 창 크기를 930 × 680으로 설정합니다.
 
 ## 화면 전체에 같은 밀도 적용하기
 
@@ -28,7 +28,7 @@
 
 두 목록에서는 행의 왼쪽 가장자리부터 사용량 비율만큼 옅은 회색을 칠한 뒤 아이콘과 텍스트를 그립니다. 들여쓰기는 배경의 시작점에 영향을 주지 않습니다. 트리의 기준은 바로 위 폴더의 합계이고 표의 기준은 필터를 통과한 항목의 합계입니다. 합계가 0이거나 Windows에서 대비 테마를 사용하면 배경을 생략합니다.
 
-[트리맵](../Treemap.cs)은 큰 항목부터 배치하고 작은 항목은 묶습니다. 창 크기가 달라져도 크기순으로 정리한 결과를 다시 씁니다. 3D에서는 회전 각도와 관계없이 같은 축척을 적용합니다. [트리맵 위의 휠 입력](../DiskDashboard.Map.cs)은 3D에서 포인터를 중심으로 배율을 바꾸고 2D에서 폴더를 오갑니다. 타일을 그리는 순서에 맞춰 포인터 아래의 항목을 판별합니다. 이전 화면으로 돌아가면 필터, 집계 기준, 스크롤 위치, 3D 각도와 배율도 복원됩니다.
+[트리맵](../Treemap.cs)은 큰 항목부터 배치하고 작은 항목은 묶습니다. 창 크기가 달라져도 크기순으로 정리한 결과를 다시 씁니다. [MapCamera](../MapCamera.cs)는 돌리는 동안 같은 축척을 유지하고, 위에서 내려다볼 때만 조금 물러납니다. 끌기를 시작하면 `Grab`이 포인터 아래 지점을 찾고, 그 지점이 포인터를 따라가도록 끈 거리를 회전과 기울기로 바꿉니다. 중심 근처와 좌우 끝에서는 정확히 따라갈 수 없으므로 속도를 제한합니다. [기둥](../DiskDashboard.Columns.cs)의 높이는 넓이와 다른 기준을 나타냅니다. 크기와 파일 수는 폴더 안에서 비례하고, 마지막 변경 후 지난 시간은 화면 전체에 한 눈금을 씁니다. `Lift`는 평면 트리맵을 3D로 세우는 동작이며, 동작 줄이기를 설정하면 생략합니다. [트리맵 위의 휠 입력](../DiskDashboard.Map.cs)은 3D에서 포인터를 중심으로 배율을 바꾸고 2D에서 폴더를 오갑니다. 타일을 그리는 순서에 맞춰 포인터 아래의 항목을 판별합니다. 이전 화면으로 돌아가면 필터, 집계 기준, 스크롤 위치, 3D 각도와 배율도 복원됩니다.
 
 [테마 아이콘](../DiskDashboard.Theme.cs)은 `UiToggle` 하나에 세 가지 값을 연결합니다. 달은 다크, 해는 라이트, 모니터는 시스템을 뜻합니다. 사용자가 선택한 모드와 실제 표시 색상을 따로 관리합니다. 시스템 모드에서는 `ui.SystemColorScheme`을 읽습니다. 요청해 둔 테마와 색상이 달라질 때만 버튼의 중심 좌표를 `UiThemeTransition`에 전달합니다. Windows가 다크일 때 시스템에서 다크로 바꾸면 아이콘만 바뀝니다. 고대비 색상과 동작 줄이기 설정을 우선합니다.
 
@@ -39,7 +39,7 @@
 ```powershell
 dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/compact.png 1400 880 --sample --frame
 dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/standard.png 1400 880 --standard --light --sample --frame
-dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/3d.png 1400 880 --3d --sample --frame
+dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/3d.png 1400 880 --3d --age --sample --frame
 dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/preview.png 1400 880 --scanning --sample --frame
 dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/narrow.png 930 680 --standard --3d --light
 dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/transition.png 1400 880 --cycle

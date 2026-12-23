@@ -24,6 +24,8 @@ internal static class Contracts
             "The app displays its build version without the source commit suffix");
         CheckMap();
         CheckCamera();
+        CheckColumns();
+        ShellChecks.Run(Check);
         PreviewChecks.CheckBatches();
         var (snapshots, finished) = PreviewChecks.Demo(demo);
         Console.WriteLine($"PASS {snapshots.Length} demo snapshots preserve counts, bytes and per-folder weights");
@@ -86,7 +88,20 @@ internal static class Contracts
             }
             return DiskScan.Run(folder, cancel, report);
         }
-        using var app = new DiskDashboard(demo, readDrives: Drives, scan: Scan, clock: clock);
+        var revealed = new List<(string Path, bool Directory)>();
+        var recycled = new List<string>();
+        var deleted = new List<string>();
+        string? refusal = null;
+        bool tooLarge = false;
+        using var allowRecycle = new ManualResetEventSlim(true);
+        using var app = new DiskDashboard(demo, readDrives: Drives, scan: Scan, clock: clock,
+            reveal: (path, directory) => revealed.Add((path, directory)), recycle: path =>
+            {
+                if (refusal != null) throw new IOException(refusal);
+                if (tooLarge) throw new NotRecyclableException("Too large.");
+                if (!allowRecycle.Wait(TimeSpan.FromSeconds(8))) throw new TimeoutException("Recycle was not released.");
+                recycled.Add(path);
+            }, delete: deleted.Add);
         var screen = Dux.Screen(app.View);
         var idle = new UiInputState(new(-100, -100), false, false, false, false, false, false, 0, 0, [], [], default, default);
         float width = 1400, height = 880, scale = 1;
@@ -126,6 +141,32 @@ internal static class Contracts
             Frame(idle with { MousePosition = new(start.X + x * .6f, start.Y + y * .6f), LeftMouseDown = true });
             Frame(idle with { MousePosition = new(start.X + x, start.Y + y), LeftMouseReleased = true });
             Frame();
+        }
+        void RightClick(UiVector2 at)
+        {
+            Frame(idle with { MousePosition = at });
+            Frame(idle with { MousePosition = at, RightMouseDown = true, RightMousePressed = true });
+            Frame(idle with { MousePosition = at, RightMouseReleased = true });
+            for (int i = 0; i < 18; i++) Frame(idle with { MousePosition = at });
+        }
+        // Accessible names can include the size or shortcut beside the label.
+        UiAccessibilityElement FindMenuItem(string label)
+        {
+            UiAccessibilityElement? Search(string? id)
+            {
+                for (; id != null && tree.TryGet(id, out var item); id = item.Next)
+                {
+                    if (item.Node.Name.StartsWith(label, StringComparison.Ordinal)) return item;
+                    if (Search(item.FirstChild) is { } match) return match;
+                }
+                return null;
+            }
+            return Search(tree.Root.First) ?? throw new InvalidOperationException("Missing menu item " + label);
+        }
+        void Choose(string label)
+        {
+            Move(Center(FindMenuItem(label).Node.Bounds), 0, 0);
+            for (int i = 0; i < 18; i++) Frame();
         }
         var timer = Stopwatch.StartNew();
         do
@@ -257,8 +298,32 @@ internal static class Contracts
         Frame(idle with { MousePosition = folder, MouseWheel = -1 });
         Frame();
         Check(app.CurrentFolder == root, "Wheel zoom out");
+        void Settle()
+        {
+            for (int i = 0; i < 45; i++) Frame();
+        }
         Key(UiKey.F8);
+        Check(app.MapLift is > 0 and < 1, "The flat map rises into the 3D view");
+        Settle();
+        Check(app.MapLift == 1, "The rise ends at the 3D view");
         var old = app.Camera;
+        int walls = 0, tops = 0;
+        for (float px = .04f; px < 1; px += .04f)
+            for (float py = .04f; py < 1; py += .06f)
+            {
+                var at = new UiVector2(map.X + map.Width * px, map.Y + map.Height * py);
+                Frame(idle with { MousePosition = at });
+                if (app.Hot is not { } hot) continue;
+                var view = new MapCamera(map, old!.Value.Angle, old.Value.Pitch, old.Value.Zoom);
+                var spot = view.Unproject(at, hot.Height);
+                var back = view.Project(spot.X, spot.Y, hot.Height);
+                var b = hot.Tile.Bounds;
+                if (Math.Abs(back.X - at.X) > .1 || Math.Abs(back.Y - at.Y) > .1 || spot.X < b.X - 1 || spot.X > b.X + b.Width + 1 || spot.Y < b.Y - 1 || spot.Y > b.Y + b.Height + 1)
+                    throw new InvalidOperationException($"The pointer at {at} is not on {hot.Tile.Name}.");
+                bool edge = Math.Min(Math.Abs(spot.X - b.X - b.Width), Math.Abs(spot.Y - b.Y - b.Height)) < 1.6;
+                if (edge) walls++; else tops++;
+            }
+        Check(walls > 10 && tops > 40, $"The pointer finds the exact point on walls and tops ({walls} and {tops} points)");
         Move(Center(map), 80, 40);
         Check(app.Camera is { } camera && camera.Angle != old?.Angle && camera.Pitch != old?.Pitch &&
             app.CurrentFolder == root, "Orbit without opening a tile");
@@ -268,7 +333,8 @@ internal static class Contracts
         tiles.Visit(false, false, tile => { if (tile.Entry?.Name == "Alpha") alpha = tile; });
         var center = Center(alpha!.Bounds);
         var projected = new MapCamera(map, turned.Angle, turned.Pitch, turned.Zoom).Project(center.X, center.Y,
-            map.Height * (.034f + .12f * MathF.Sqrt((float)alpha.Value / tiles.Total)));
+            new MapCamera(map, turned.Angle, turned.Pitch, turned.Zoom).Top(0, 0,
+                (float)((double)alpha.Value / root.Children!.Max(e => e.AllocatedBytes)), absolute: false));
         Frame(idle with { MousePosition = Center(app.Layout.Table), MouseWheel = -1 });
         Frame(idle with { MousePosition = Center(app.Layout.Tree), MouseWheel = 1 });
         Check(app.Camera == turned, "Wheel over either list leaves the 3D camera alone");
@@ -280,18 +346,66 @@ internal static class Contracts
         Check(app.Camera == turned && app.CurrentFolder == root, "Wheel down reverses zoom without changing folders");
         Frame(idle with { MousePosition = projected, MouseWheel = 2 });
         Move(projected, 0, 0);
+        Settle();
         Check(app.CurrentFolder?.Name == "Alpha" && app.Camera?.Zoom == MapZoom.Default,
             "Click the same point after rotation and zoom to open Alpha at the default scale");
-        Frame(idle with { MousePosition = Center(map), RightMouseDown = true, RightMousePressed = true });
-        Frame(idle with { MousePosition = Center(map), RightMouseReleased = true });
-        Check(app.CurrentFolder == root && app.Camera == magnified, "Right-click restores the exact camera, zoom and folder");
+        RightClick(Center(map));
+        Check(app.CurrentFolder?.Name == "Alpha", "Right-click opens a menu without leaving the folder");
+        Choose("Go back");
+        Check(app.CurrentFolder == root && app.Camera == magnified, "Go back restores the exact camera, zoom and folder");
         Move(Center(Find("Reset view").Node.Bounds), 0, 0);
         Check(app.Camera == old, "Reset the camera");
+        Settle();
+        Key(UiKey.F9);
+        Check(app.Rises == DiskDashboard.HeightMeasure.Files, "F9 changes what the height shows");
+        Move(Center(Find("Column height").Node.Bounds), 0, 0);
+        SettleMenu();
+        Move(Center(Find("Height: last change").Node.Bounds), 0, 0);
+        SettleMenu();
+        Check(app.Rises == DiskDashboard.HeightMeasure.Age && app.CurrentFolder == root && app.Camera == old,
+            "Pick a height without opening the tile behind the list");
+        Settle();
+        Move(Center(Find("Column height").Node.Bounds), 0, 0);
+        SettleMenu();
+        Frame(idle with { MousePosition = Center(Find("Height: size").Node.Bounds) });
+        Frame();
+        Check(app.Hot == null, "The map ignores the pointer over the open list");
+        Move(projected, 0, 0);
+        SettleMenu();
+        Check(app.CurrentFolder == root && app.Rises == DiskDashboard.HeightMeasure.Age, "The click that closes the list opens nothing");
+        var before = app.Heights;
+        Key(UiKey.F9);
+        Check(before.Zip(app.Heights).All(pair => Math.Abs(pair.First - pair.Second) < .02) && before.Length > 5,
+            "Another height measure starts from the heights on screen");
+        Settle();
+        Check(before.Zip(app.Heights).Any(pair => Math.Abs(pair.First - pair.Second) > .1), "The columns move to the other measure");
+        Key(UiKey.F9);
+        Key(UiKey.F9);
+        Settle();
+        // A touch presses without hovering first. The grabbed front wall must still follow it.
+        Frame(idle with { MousePosition = new(2, 2) });
+        var touch = new UiVector2(map.X + map.Width * .4f, map.Y + map.Height * .3f);
+        var untouched = app.Camera!.Value;
+        Frame(idle with { MousePosition = touch, LeftMouseDown = true, LeftMousePressed = true });
+        var held = app.Hot!.Value;
+        var from = new MapCamera(map, untouched.Angle, untouched.Pitch, untouched.Zoom);
+        var expect = from.Grab(touch, held.Height).Drag(untouched.Angle, untouched.Pitch, 30, 0);
+        Frame(idle with { MousePosition = new(touch.X + 30, touch.Y), LeftMouseDown = true });
+        Check(held.Height > 0 && Math.Abs(app.Camera!.Value.Angle - expect.Angle) < .001, "A touch grabs the column under it");
+        Frame(idle with { MousePosition = touch, LeftMouseReleased = true });
+        Frame();
+        Move(Center(Find("Reset view").Node.Bounds), 0, 0);
+        Settle();
+        Frame(idle with { MousePosition = projected });
+        Key(UiKey.F9);
+        Settle();
         Key(UiKey.D, KeyModifiers.Ctrl);
         Check(app.Layout.Table == default && app.Layout.Map.Height > map.Height, "Hide details");
         Key(UiKey.D, KeyModifiers.Ctrl);
         Check(app.Layout.Map == map, "Show details and retain the split");
         Key(UiKey.F8);
+        Settle();
+        Check(app.MapLift == 0, "F8 returns to the flat map");
         Frame(idle with { MousePosition = Center(app.Layout.Table), MouseWheel = -2 });
         for (int i = 0; i < 18; i++) Frame();
         var offset = app.TableOffset;
@@ -406,6 +520,177 @@ internal static class Contracts
         WaitForFolder("Alpha");
         Check(app.CurrentFolder is { Parent: null, FileCount: 3 },
             "Enter switches during a scan and the cancelled scan cannot replace the new root");
+
+        UiVector2 TableRow(int index) => new(app.Layout.Table.X + app.Layout.Table.Width - 120,
+            app.Layout.Table.Y + (index + .5f) * app.Layout.Style.RowHeight);
+        void WaitFor(string status)
+        {
+            timer.Restart();
+            while (!app.ScanStatus.StartsWith(status))
+            {
+                if (timer.Elapsed > TimeSpan.FromSeconds(4)) throw new TimeoutException($"Expected {status}, got {app.ScanStatus}");
+                Frame();
+            }
+            Frame();
+        }
+        var alphaRoot = app.CurrentFolder!;
+        var second = alphaRoot.Children!.OrderByDescending(e => e.AllocatedBytes).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ElementAt(1);
+        var (files, logical, allocated) = (alphaRoot.FileCount, alphaRoot.LogicalBytes, alphaRoot.AllocatedBytes);
+        RightClick(TableRow(1));
+        Choose("Show in File Explorer");
+        Check(revealed is [var shown] && shown == (second.FullPath, false) && recycled.Count == 0,
+            "Right-click anywhere on a table bar to show that file in File Explorer");
+        RightClick(TableRow(0));
+        var first = alphaRoot.Children!.MaxBy(e => e.AllocatedBytes)!;
+        Check(!FindMenuItem(first.Name).Node.Enabled, "The menu names its target");
+        // This row is under the open menu.
+        RightClick(Center(FindMenuItem("Move to Recycle Bin").Node.Bounds));
+        bool closed = false;
+        try { FindMenuItem("Move to Recycle Bin"); } catch (InvalidOperationException) { closed = true; }
+        Check(closed && recycled.Count == 0, "A right-click inside the menu closes it without choosing the covered row");
+        RightClick(TableRow(1));
+        Choose("Show in File Explorer");
+        Check(revealed.Count == 2 && revealed[1].Path == second.FullPath, "The next right-click opens a menu for the new item");
+        RightClick(TableRow(1));
+        Key(UiKey.Escape);
+        SettleMenu();
+        Check(recycled.Count == 0 && alphaRoot.FileCount == files, "Escape closes the menu without deleting");
+        refusal = "in use";
+        RightClick(TableRow(1));
+        Choose("Move to Recycle Bin");
+        WaitFor("Not moved");
+        Check(app.ScanStatus.Contains("in use") && alphaRoot.FileCount == files && alphaRoot.Children!.Contains(second),
+            "A failed move reports the reason and keeps the entry");
+        refusal = null;
+        tooLarge = true;
+        void Ask()
+        {
+            RightClick(TableRow(1));
+            Choose("Move to Recycle Bin");
+            WaitFor("Not moved");
+            SettleMenu();
+        }
+        bool Asking()
+        {
+            try { FindMenuItem("Delete permanently?"); return true; } catch (InvalidOperationException) { return false; }
+        }
+        foreach (var path in new[] { @"C:\Example\" + new string('W', 120) + ".bin", @"C:\예제\" + new string('가', 60), @"C:\a b\" + string.Concat(Enumerable.Repeat("\U0001F4C1", 50)) })
+        {
+            var lines = DiskDashboard.BreakPath(path).Split('\n');
+            Check(string.Concat(lines) == path && lines.All(l => l.Length > 0 && l.Sum(c => c < 0x80 ? 1 : 2) <= 88 &&
+                !char.IsHighSurrogate(l[^1])) && lines.Length > 2, "The confirmation shows a long path in full");
+        }
+        Ask();
+        Check(Asking() && FindMenuItem("Cancel").Node.Focused && deleted.Count == 0,
+            "An item the bin cannot hold opens a confirmation with Cancel focused");
+        Key(UiKey.F5);
+        RightClick(TableRow(0));
+        Check(!app.IsScanning && Asking() && app.CurrentFolder == alphaRoot, "The confirmation blocks shortcuts and the item menu");
+        Key(UiKey.Enter);
+        SettleMenu();
+        Check(!Asking() && deleted.Count == 0 && alphaRoot.FileCount == files, "Enter on Cancel keeps the item");
+        Ask();
+        Key(UiKey.Escape);
+        SettleMenu();
+        Check(!Asking() && deleted.Count == 0 && alphaRoot.FileCount == files, "Escape keeps the item");
+        Ask();
+        Frame(idle with { MousePosition = new(app.Layout.Map.X + 5, app.Layout.Map.Y + 5), MouseWheel = -1 });
+        var confirmButton = FindConfirm();
+        Move(Center(confirmButton.Node.Bounds), 0, 0);
+        WaitFor("Deleted permanently");
+        Check(deleted is [var erased] && erased == second.FullPath && recycled.Count == 0 && !alphaRoot.Children!.Contains(second) &&
+            alphaRoot.FileCount == files - 1 && app.CurrentFolder == alphaRoot,
+            "Confirming deletes only the named item, and the click does not reach the map");
+        tooLarge = false;
+        UiAccessibilityElement FindConfirm()
+        {
+            UiAccessibilityElement? Search(string? id)
+            {
+                for (; id != null && tree.TryGet(id, out var item); id = item.Next)
+                {
+                    if (item.Node.Name == "Delete permanently") return item;
+                    if (Search(item.FirstChild) is { } match) return match;
+                }
+                return null;
+            }
+            return Search(tree.Root.First) ?? throw new InvalidOperationException("Missing confirm button");
+        }
+
+        // Restore the deleted entry with a rescan. The test reader left the file on disk.
+        Key(UiKey.F5);
+        WaitForFolder("Alpha");
+        alphaRoot = app.CurrentFolder!;
+        second = alphaRoot.Children!.Single(e => e.Name == second.Name);
+        RightClick(TableRow(1));
+        Choose("Move to Recycle Bin");
+        WaitFor("Moved to Recycle Bin");
+        Check(recycled is [var gone] && gone == second.FullPath && !alphaRoot.Children!.Contains(second) &&
+            app.CurrentFolder == alphaRoot && alphaRoot.FileCount == files - 1 &&
+            alphaRoot.LogicalBytes == logical - second.LogicalBytes && alphaRoot.AllocatedBytes == allocated - second.AllocatedBytes &&
+            app.VisibleWeight == alphaRoot.AllocatedBytes, "Recycling a table row updates the totals and the treemap");
+
+        Key(UiKey.G, KeyModifiers.Ctrl);
+        SettleMenu();
+        Move(Center(Find("E:  Beta").Node.Bounds), 0, 0);
+        WaitForFolder("Beta");
+        var beta = app.CurrentFolder!;
+        var treeRow = new UiVector2(app.Layout.Tree.X + app.Layout.Tree.Width / 2, app.Layout.Tree.Y + app.Layout.Style.RowHeight * .5f);
+        RightClick(treeRow);
+        Check(!FindMenuItem("Move to Recycle Bin").Node.Enabled && FindMenuItem("Open in File Explorer").Node.Enabled,
+            "The scan root cannot be recycled");
+        Key(UiKey.Escape);
+        SettleMenu();
+        var sub = beta.Children!.Single();
+        Move(new(app.Layout.Map.X + 40, app.Layout.Map.Y + 11), 0, 0);
+        Check(app.CurrentFolder == sub, "Open Sub");
+        Key(UiKey.LeftArrow, KeyModifiers.Alt);
+        RightClick(treeRow);
+        Frame(idle with { MousePosition = new(app.Layout.Map.X + app.Layout.Map.Width - 60, app.Layout.Map.Y + 11), MouseWheel = 1 });
+        Frame();
+        Check(app.CurrentFolder == beta, "The wheel does not navigate behind the menu");
+        var subTile = new UiVector2(app.Layout.Map.X + app.Layout.Map.Width - 60, app.Layout.Map.Y + 11);
+        Move(subTile, 0, 0);
+        SettleMenu();
+        Check(app.CurrentFolder == beta, "The click that closes the menu does not open the tile under it");
+        Move(subTile, 0, 0);
+        Check(app.CurrentFolder == sub, "The next click opens the tile");
+        refusal = "in use";
+        RightClick(subTile);
+        Choose("Move to Recycle Bin");
+        WaitFor("Not moved");
+        Frame(idle with { MousePosition = subTile });
+        Frame(idle with { MousePosition = subTile });
+        Check(app.VisibleStatus.StartsWith("Not moved"), "The result stays visible while the pointer is over the map");
+        refusal = null;
+        RightClick(treeRow with { Y = treeRow.Y + app.Layout.Style.RowHeight });
+        allowRecycle.Reset();
+        Choose("Move to Recycle Bin");
+        Key(UiKey.F5);
+        Check(!app.IsScanning && app.ScanStatus.StartsWith("Wait for the deletion"), "A new scan waits for the Recycle Bin");
+        allowRecycle.Set();
+        WaitFor("Moved to Recycle Bin");
+        Frame();
+        Check(recycled.Count == 2 && recycled[1] == sub.FullPath && app.CurrentFolder == beta &&
+            beta is { FileCount: 0, FolderCount: 0, AllocatedBytes: 0, LogicalBytes: 0 },
+            "Recycling the open folder returns to its parent and clears its totals");
+        Check(!app.CanGoBack, "Recycling the open folder leaves no redundant Back step");
+        Key(UiKey.LeftArrow, KeyModifiers.Alt);
+        Check(app.CurrentFolder == beta, "Back never returns to a recycled folder");
+
+        Key(UiKey.G, KeyModifiers.Ctrl);
+        SettleMenu();
+        Move(Center(Find("E:  Beta").Node.Bounds), 0, 0);
+        SettleMenu();
+        WaitForFolder("Beta");
+        beta = app.CurrentFolder!;
+        Move(subTile, 0, 0);
+        Key(UiKey.UpArrow, KeyModifiers.Alt);
+        Check(app.CurrentFolder == beta && app.CanGoBack, "Visit Sub and return to its parent");
+        RightClick(subTile);
+        Choose("Move to Recycle Bin");
+        WaitFor("Moved to Recycle Bin");
+        Check(app.CurrentFolder == beta && beta.FileCount == 0 && !app.CanGoBack,
+            "Recycling a visited folder leaves no Back step to the current folder");
     }
 
     private static void CheckCamera()
@@ -414,9 +699,10 @@ internal static class Contracts
         var zoom = MapZoom.Default;
         var pivot = new UiVector2(591, 392);
         var first = new MapCamera(frame, 0, .56f, zoom);
-        var expected = first.Project(410, 230, 0).X - first.Project(310, 230, 0).X;
         foreach (float pitch in new[] { .28f, .56f, .92f })
         {
+            first = new(frame, 0, pitch, zoom);
+            var expected = first.Project(410, 230, 0).X - first.Project(310, 230, 0).X;
             for (int deg = 0; deg < 360; deg++)
             {
                 var camera = new MapCamera(frame, deg * MathF.PI / 180, pitch, zoom);
@@ -426,7 +712,7 @@ internal static class Contracts
                 var y = Length(camera.Project(541, 420, 16));
                 if (Math.Abs(x - expected) > .001 || Math.Abs(y - expected) > .001)
                     throw new InvalidOperationException($"Orbit changed the model scale at {deg} degrees.");
-                var z = zoom.At(frame, pivot, 3);
+                var z = zoom.At(frame, pivot, 3, pitch);
                 var close = new MapCamera(frame, camera.Angle, pitch, z);
                 var b = close.Project(541, 320, 16);
                 if (Math.Abs(b.X - pivot.X - (o.X - pivot.X) * z.Factor) > .001 ||
@@ -435,12 +721,115 @@ internal static class Contracts
                     throw new InvalidOperationException("Zoom changed height or moved the pointer anchor.");
             }
         }
-        Check(true, "360 angles and three pitches retain a single scale and pointer anchor for the model and walls");
-        var far = zoom.At(frame, pivot, -200);
-        var near = zoom.At(frame, pivot, 200);
-        Check(far.Factor is > 0 and < 1 && near.Factor > 1 && far.At(frame, pivot, -1) == far &&
-            near.At(frame, pivot, 1) == near && zoom.At(frame, pivot, .5f).At(frame, pivot, -.5f) == zoom,
+        // A flat view must match the 2D map exactly.
+        var flat = new MapCamera(frame, 2.1f, .56f, zoom.At(frame, pivot, 3, .56f), 0).Project(541, 320, 40);
+        Check(Math.Abs(flat.X - 541) < .01 && Math.Abs(flat.Y - 320) < .01, "The rise starts from the 2D map");
+
+        // Grab points all over the map from many views. The grabbed point must follow the pointer.
+        int followed = 0;
+        float worst = 0;
+        foreach (float pitch in new[] { .35f, .56f, .85f })
+            for (int deg = 0; deg < 360; deg += 15)
+                for (float px = .1f; px < 1; px += .2f)
+                    for (float py = .1f; py < 1; py += .2f)
+                        foreach (float z in new[] { 0f, 120f })
+                        {
+                            var camera = new MapCamera(frame, deg * MathF.PI / 180, pitch, zoom);
+                            float wx = frame.X + frame.Width * px, wy = frame.Y + frame.Height * py;
+                            var at = camera.Project(wx, wy, z);
+                            var grab = camera.Grab(at, z);
+                            foreach (var (dx, dy) in new[] { (1f, 0f), (-1f, 0f), (0f, 1f), (0f, -1f), (.7f, .7f) })
+                            {
+                                var (angle, tilt) = grab.Drag(camera.Angle, pitch, dx, dy);
+                                if (grab.Drag(camera.Angle, pitch, 0, 0) is var same && (same.Angle != camera.Angle || Math.Abs(same.Pitch - pitch) > .0001))
+                                    throw new InvalidOperationException("Returning the pointer did not restore the view.");
+                                var end = new MapCamera(frame, angle, tilt, zoom).Project(wx, wy, z);
+                                // The camera center moves with the tilt. Follow the model itself.
+                                float shift = frame.Height * (MapCamera.CenterY(tilt) - MapCamera.CenterY(pitch));
+                                float along = (end.X - at.X) * dx + (end.Y - at.Y - shift) * dy;
+                                // A diagonal drag at the edge, or a press just behind the pivot, may slip a little.
+                                float depth = (wx - frame.X - frame.Width / 2) * MathF.Sin(camera.Angle) + (wy - frame.Y - frame.Height / 2) * MathF.Cos(camera.Angle);
+                                bool strict = dx * dy == 0 && MathF.Abs(depth) > .2f * float.Hypot(frame.Width, frame.Height) / 2 && z == 0;
+                                worst = Math.Min(worst, along);
+                                if (along < (strict ? -.02f : -.4f)) throw new InvalidOperationException($"A drag of {dx},{dy} moved the grabbed point back by {along} at {deg} degrees, {px},{py},{z}.");
+                                if (along > .3f) followed++;
+                            }
+                        }
+        Check(followed > 9000, $"The grabbed point follows the drag from every side ({followed} of 18000 closely, worst slip {-worst:0.00} px)");
+        var front = new MapCamera(frame, 0, .56f, zoom);
+        var near1 = front.Grab(front.Project(873, 550, 0), 0).Drag(0, .56f, 60, 0);
+        var far1 = front.Grab(front.Project(873, 125, 0), 0).Drag(0, .56f, 60, 0);
+        Check(near1.Angle < 0 && far1.Angle > 0 && near1.Pitch - .56f < .0001,
+            "A drag to the right turns the near side and the far side to the right");
+        Check(true, "360 angles at three pitches retain the scale and pointer anchor for the model and walls");
+        var far = zoom.At(frame, pivot, -200, .56f);
+        var near = zoom.At(frame, pivot, 200, .56f);
+        Check(far.Factor is > 0 and < 1 && near.Factor > 1 && far.At(frame, pivot, -1, .56f) == far &&
+            near.At(frame, pivot, 1, .56f) == near && zoom.At(frame, pivot, .5f, .56f).At(frame, pivot, -.5f, .56f) == zoom,
             "Zoom supports fractional wheel input and stops cleanly at both limits");
+    }
+
+    private static void CheckColumns()
+    {
+        var root = new DiskEntry(0, "root", null, true);
+        DiskEntry Add(DiskEntry parent, long id, long size, long files, bool folder = false)
+        {
+            var entry = new DiskEntry(id, $"Item {id}", parent, folder) { AllocatedBytes = size, FileCount = files };
+            parent.Children!.Add(entry);
+            return entry;
+        }
+        var large = Add(root, 1, 600, 10, folder: true);
+        large.FolderCount = 1;
+        Add(large, 2, 400, 1);
+        Add(large, 3, 200, 9);
+        Add(root, 4, 300, 100);
+        for (int i = 0; i < 3000; i++) Add(root, 10 + i, 1, 1);
+        var map = new Treemap(root.Children!, e => e.AllocatedBytes, new(0, 0, 1000, 500));
+        Dictionary<long, float> Levels(Func<DiskEntry, double> measure, bool relative)
+        {
+            map.Raise(measure, relative);
+            var levels = new Dictionary<long, float>();
+            map.Visit(false, false, tile => levels[tile.Entry?.Id ?? -1] = tile.Level);
+            return levels;
+        }
+        var size = Levels(e => e.AllocatedBytes, true);
+        Check(size[1] == 1 && size[4] == .5f && size[2] == 1 && size[3] == .5f && size[-1] == 0,
+            "Column heights are proportional within a folder and combined items stay flat");
+        var files = Levels(e => e.FileCount, true);
+        Check(files[4] == 1 && files[1] == .1f && files[3] == 1, "The height can show another measure than the area");
+        var fixedScale = Levels(e => e.Id == 4 ? .25 : 7, false);
+        Check(fixedScale[4] == .25f && fixedScale[1] == 1, "An absolute scale keeps its limit");
+        var camera = new MapCamera(new(0, 0, 1000, 500), .5f, .56f, MapZoom.Default);
+        float slab = camera.Top(0, 0, 0, false);
+        Check(slab > 0 && Math.Abs((camera.Top(0, 0, 1, false) - slab) / (camera.Top(0, 0, .5f, false) - slab) - 2) < .001 &&
+            Math.Abs(camera.Top(camera.Top(0, 0, .3f, true), 1, .9f, true) - camera.Top(0, 0, .9f, true)) < .001,
+            "Twice the value rises twice as high, and nested items share the absolute scale");
+        var now = DateTime.UtcNow;
+        Check(DiskDashboard.Ago(now.AddDays(-400).ToFileTimeUtc()) == "13 months ago" && DiskDashboard.Ago(now.AddDays(5).ToFileTimeUtc()) == "today" &&
+            DiskDashboard.Ago(DateTime.Today.AddHours(-3).ToFileTimeUtc()) == "yesterday" && DiskDashboard.Ago(DateTime.Today.AddDays(-61).ToFileTimeUtc()) == "2 months ago" &&
+            DiskDashboard.Ago(DateTime.Today.AddDays(-731).ToFileTimeUtc()) == "2 years ago" && DiskDashboard.Ago(long.MaxValue) == "at an unknown time" &&
+            DiskDashboard.Ago(0) == "at an unknown time", "Describe the last change");
+
+        Check(DiskDashboard.PickScale([(5, 95), (900, 5)]).Days == 28 && DiskDashboard.PickScale([(5, 50), (200, 50)]).Days is > 365 and < 366 &&
+            DiskDashboard.PickScale([(5, 50), (5000, 50)]).Days > 1000, "The age scale fits most of the usage in view");
+
+        var folder = Directory.CreateDirectory(Path.GetFullPath("artifacts/dates-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            var (old, recent) = (now.AddDays(-900), now.AddDays(-30));
+            Directory.CreateDirectory(Path.Join(folder, "a", "b"));
+            File.WriteAllText(Path.Join(folder, "a", "old.txt"), "old");
+            File.WriteAllText(Path.Join(folder, "a", "b", "recent.txt"), "recent");
+            File.SetLastWriteTimeUtc(Path.Join(folder, "a", "old.txt"), old);
+            File.SetLastWriteTimeUtc(Path.Join(folder, "a", "b", "recent.txt"), recent);
+            ScanProgress? last = null;
+            var result = DiskScan.Run(folder, CancellationToken.None, update => last = update, TimeSpan.Zero).Root;
+            var a = result.Children!.Single();
+            Check(result.Modified == recent.ToFileTimeUtc() && a.Modified == result.Modified && last!.Root.Modified == result.Modified &&
+                a.Children!.Single(e => !e.IsDirectory).Modified == old.ToFileTimeUtc(),
+                "A file keeps its last change and a folder takes the newest one inside it");
+        }
+        finally { Directory.Delete(folder, true); }
     }
 
     private static void CheckMap()

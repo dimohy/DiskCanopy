@@ -1,25 +1,30 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <Version>0.4.1</Version>
+    <Version>0.4.2</Version>
     <Authors>dimohy</Authors>
     <Company>dimohy</Company>
     <Product>DiskCanopy</Product>
     <Copyright>Copyright 2026 dimohy</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <ApplicationIcon>Assets/DiskCanopy.ico</ApplicationIcon>
-    <DuxelVersion>0.4.774</DuxelVersion>
+    <DuxelVersion>0.6.5</DuxelVersion>
     <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- A large scan keeps millions of entries. Collect them on several cores to shorten the pauses. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**;bin/**;obj/**</DefaultItemExcludes>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <NuGetLockFilePath Condition="'$(DuxelRoot)' != ''">$(BaseIntermediateOutputPath)source.packages.lock.json</NuGetLockFilePath>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="tests/**/*.cs" />
+    <RuntimeHostConfigurationOption Include="System.GC.HeapCount" Value="8" />
+    <RuntimeHostConfigurationOption Include="System.GC.NoAffinitize" Value="true" />
     <InternalsVisibleTo Include="DiskCanopy.Checks" />
     <None Update="LICENSE;NOTICE;THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="$(NuGetPackageRoot)/system.io.hashing/10.0.13/THIRD-PARTY-NOTICES.TXT" Link="System.IO.Hashing.ThirdPartyNotices.txt"
