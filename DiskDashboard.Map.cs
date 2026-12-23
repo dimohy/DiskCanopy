@@ -28,8 +28,10 @@ internal sealed partial class DiskDashboard
     private void DrawMap(UiImmediateContext ui, UiRect bounds)
     {
         ui.Dummy(new(bounds.Width, bounds.Height));
+        bool raise = _raise;
         if (_map is null || _mapBounds != bounds)
         {
+            raise = true;
             _mapBounds = bounds;
             if (_map is null)
             {
@@ -39,12 +41,17 @@ internal sealed partial class DiskDashboard
             else _map.Resize(bounds);
             _hot = null;
         }
+        if (_lift.Target != (_in3D ? 1 : 0)) _lift.To(_in3D ? 1 : 0);
+        if (raise) RaiseColumns();
+        bool still = ui.HostPrefersReducedMotion || ui.GetStyle().ForcedColors.HasValue;
+        if (_lift.Step(ui.GetTime(), .55, still) | _grow.Step(ui.GetTime(), .45, still)) DuxelApp.RequestFrame();
+        bool raised = _lift.Value > 0;
         var draw = ui.GetWindowDrawList();
         var theme = ui.GetStyle();
         bool forced = theme.ForcedColors.HasValue;
         var ink = forced ? theme.Text : new UiColor(255, 255, 255);
         var pointer = ui.GetMousePos();
-        bool over = !_drivesOpen.Value && ui.IsMouseHoveringRect(new(bounds.X, bounds.Y),
+        bool over = !_drivesOpen.Value && !OverlayOpen && !_dismissRightClick && ui.IsMouseHoveringRect(new(bounds.X, bounds.Y),
             new(bounds.X + bounds.Width, bounds.Y + bounds.Height)) && ui.IsWindowHovered();
         var gesture = ui.CaptureLeftPointer("##disk-map", bounds, coalesceMoves: true);
         if (gesture.Pressed)
@@ -53,27 +60,24 @@ internal sealed partial class DiskDashboard
             _startAngle = _angle;
             _startPitch = _pitch;
             _dragged = false;
+            _grab = default;
         }
         if (gesture.Held || gesture.Released)
         {
             float dx = pointer.X - _press.X, dy = pointer.Y - _press.Y;
             _dragged |= dx * dx + dy * dy > 16;
-            if (_dragged && _in3D)
-            {
-                _angle = _startAngle + dx * .009f;
-                _pitch = Math.Clamp(_startPitch + dy * .003f, .28f, .92f);
-            }
+            if (_dragged && _in3D) (_angle, _pitch) = _grab.Drag(_startAngle, _startPitch, dx, dy);
         }
 
         float wheel = over ? ui.ConsumeMouseWheel(bounds) : 0;
         if (_in3D && wheel != 0)
         {
-            _zoom = _zoom.At(bounds, pointer, wheel);
+            _zoom = _zoom.At(bounds, pointer, wheel, _pitch);
             DuxelApp.RequestFrame();
         }
-        var camera = new MapCamera(bounds, _angle, _pitch, _zoom);
+        var camera = new MapCamera(bounds, _angle, _pitch, _zoom, _lift.Value);
         Treemap.Tile? hit = null;
-        float[] heights = new float[3];
+        var scene = raised ? new Scene(camera, draw, over ? pointer : null, forced) : null;
         draw.PushClipRect(bounds);
         bool dark = theme.FluentColorScheme == UiFluentColorScheme.Dark;
         draw.AddRectFilled(bounds, forced ? theme.Header : dark ? new UiColor(17, 30, 51) : new UiColor(229, 236, 245));
@@ -84,6 +88,7 @@ internal sealed partial class DiskDashboard
                 _tableRows.Items.Length == 0 ? "No items in this view." : "No usage for this measure. Try File count.", theme.Text);
         }
 
+        if (scene != null && _map.Total != 0) PaintBase(scene, bounds, theme);
         void Paint(Treemap.Tile tile)
         {
             var b = tile.Bounds;
@@ -98,42 +103,9 @@ internal sealed partial class DiskDashboard
             var share = (double)tile.Value / _map.Total;
             var name = DisplayText.Safe(tile.Name);
             var value = MeasureLabel(tile.Value);
-            if (_in3D)
+            if (raised)
             {
-                float foot = tile.Depth == 0 ? 0 : heights[tile.Depth - 1];
-                float top = foot + bounds.Height * (tile.Depth == 0
-                    ? .034f + .12f * MathF.Sqrt((float)share) : .024f);
-                heights[tile.Depth] = top;
-                var a = camera.Project(b.X, b.Y, top);
-                var right = camera.Project(b.X + b.Width, b.Y, top);
-                var c = camera.Project(b.X + b.Width, b.Y + b.Height, top);
-                var left = camera.Project(b.X, b.Y + b.Height, top);
-                void Wall(UiVector2 u, UiVector2 v, float factor)
-                {
-                    var w = new UiVector2(v.X, v.Y + camera.Height(top - foot));
-                    var x = new UiVector2(u.X, u.Y + camera.Height(top - foot));
-                    draw.AddQuadFilled(u, v, w, x, forced ? color : Tint(color, factor));
-                    if (over && MapCamera.Contains(pointer, u, v, w, x)) hit = tile;
-                }
-                if (camera.ReverseX) Wall(a, left, .52f); else Wall(right, c, .52f);
-                if (camera.ReverseY) Wall(a, right, .7f); else Wall(left, c, .7f);
-                draw.AddQuadFilled(a, right, c, left, color);
-                var edge = highlighted || forced ? ink : new UiColor(255, 255, 255, 88);
-                draw.AddLine(a, right, edge);
-                draw.AddLine(right, c, edge);
-                draw.AddLine(c, left, edge);
-                draw.AddLine(left, a, edge);
-                if (over && MapCamera.Contains(pointer, a, right, c, left)) hit = tile;
-                if (share > .022 && !tile.Nested)
-                {
-                    var size = ui.CalcTextSize(name);
-                    var center = new UiVector2((a.X + c.X) / 2, (a.Y + c.Y) / 2);
-                    bool Fits(float x, float y) => MapCamera.Contains(new(center.X + x, center.Y + y), a, right, c, left);
-                    float halfWidth = size.X / 2 + 1, halfHeight = size.Y / 2 + 1;
-                    if (Fits(-halfWidth, -halfHeight) && Fits(halfWidth, -halfHeight)
-                        && Fits(-halfWidth, halfHeight) && Fits(halfWidth, halfHeight))
-                        ui.DrawTextAligned(new(center.X - size.X / 2 - 1, center.Y - size.Y / 2 - 1, size.X + 2, size.Y + 2), name, ink);
-                }
+                PaintColumn(ui, scene!, tile, b, color, highlighted, ink);
                 return;
             }
 
@@ -165,7 +137,15 @@ internal sealed partial class DiskDashboard
                 Label(ui, $"{share:P1}", new(b.X + 8, b.Y + b.Height - 28, b.Width - 16, 22), ink);
         }
 
-        _map.Visit(_in3D && camera.ReverseX, _in3D && camera.ReverseY, Paint);
+        _map.Visit(raised && camera.ReverseX, raised && camera.ReverseY, Paint);
+        if (scene != null)
+        {
+            hit = scene.Hit;
+            _hotHeight = scene.HitHeight;
+            // Use this frame's tile. A touch has no earlier frame that hovers it.
+            if (gesture.Pressed) _grab = new MapCamera(bounds, _startAngle, _startPitch, _zoom).Grab(pointer, hit == null ? 0 : _hotHeight);
+            if (_map.Total != 0) PaintLabels(ui, scene, bounds, theme);
+        }
         draw.PopClipRect();
 
         if (_hot != hit)
@@ -176,13 +156,19 @@ internal sealed partial class DiskDashboard
         _hoverText = "";
         if (hit is not null && !gesture.Held)
         {
-            _hoverText = $"{hit.Entry?.FullPath ?? hit.Name}    ·    {MeasureLabel(hit.Value)}    ·    {(double)hit.Value / _map.Total:P2} of view";
+            var changed = _in3D && hit.Entry is { Modified: > 0 } known ? $"    ·    Changed {Ago(known.Modified)}" : "";
+            _hoverText = $"{hit.Entry?.FullPath ?? hit.Name}    ·    {MeasureLabel(hit.Value)}    ·    {(double)hit.Value / _map.Total:P2} of view{changed}";
             if (!IsScanning && hit.Entry is not null) ui.SetMouseCursor(UiMouseCursor.Hand);
             if (_in3D || _selectedText.Length != 0 || hit.Bounds.Width < 100 || hit.Bounds.Height < 45)
-                ui.SetTooltip($"{DisplayText.Safe(hit.Name)}    ·    {MeasureLabel(hit.Value)}    ·    {(double)hit.Value / _map.Total:P2}");
+                ui.SetTooltip($"{DisplayText.Safe(hit.Name)}    ·    {MeasureLabel(hit.Value)}    ·    {(double)hit.Value / _map.Total:P2}{changed}");
         }
         if (gesture.Held && _in3D) ui.SetMouseCursor(UiMouseCursor.ResizeAll);
-        if ((!_in3D && wheel < 0) || (over && ui.IsMouseClicked(1))) Back();
+        if (over && ui.IsMouseClicked(1))
+        {
+            if (!IsScanning && hit?.Entry is { } target) OpenItemMenu(target, pointer, fromMap: true);
+            else Back();
+        }
+        else if (!_in3D && wheel < 0) Back();
         else if (hit?.Entry is { } entry && ((gesture.Released && !_dragged) || (!_in3D && wheel > 0 && entry.IsDirectory)))
             Activate(entry);
     }

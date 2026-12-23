@@ -64,14 +64,21 @@ internal sealed partial class DiskDashboard : IDisposable
     internal long VisibleWeight => _map?.Total ?? 0;
     internal string Filter => _query;
     internal double TableOffset => _table.Offset;
+    internal string VisibleStatus => _visibleStatus;
+    internal bool CanGoBack => _history.Count != 0;
     public IUiView View { get; }
 
     public DiskDashboard(string? initialPath, bool compact = true, bool spatial = false, ThemeMode mode = ThemeMode.System,
-        Func<IReadOnlyList<Volume>>? readDrives = null, ScanReader? scan = null, TimeProvider? clock = null)
+        Func<IReadOnlyList<Volume>>? readDrives = null, ScanReader? scan = null, TimeProvider? clock = null,
+        Action<string, bool>? reveal = null, Action<string>? recycle = null, Action<string>? delete = null)
     {
+        _reveal = reveal ?? WindowsShell.Reveal;
+        _recycle = recycle ?? WindowsShell.Recycle;
+        _delete = delete ?? WindowsShell.DeletePermanently;
         _clock = clock ?? TimeProvider.System;
         _compact = compact;
         _in3D = spatial;
+        _lift = new(spatial ? 1 : 0);
         Mode = mode;
         _readDrives = readDrives ?? ListDrives;
         _scan = scan ?? DiskScan.Run;
@@ -92,6 +99,7 @@ internal sealed partial class DiskDashboard : IDisposable
     private string _visibleStatus = "";
     private void Render(UiImmediateContext ui)
     {
+        TrackMenuDismissal(ui);
         CompleteBackgroundWork();
         ApplyNavigation();
         HandleShortcuts(ui);
@@ -117,12 +125,14 @@ internal sealed partial class DiskDashboard : IDisposable
         ui.PushStyleVar(UiStyleVar.ItemSpacing, new UiVector2(0, 0));
         try
         {
+            _listOpen = false;
             DrawToolbar(ui, layout);
             if (_folder != null)
                 DrawResults(ui, layout);
             else
                 DrawWelcome(ui, layout);
             DrawStatus(ui, layout);
+            DrawItemMenu(ui);
         }
         finally
         {
@@ -203,7 +213,7 @@ internal sealed partial class DiskDashboard : IDisposable
             _revealSelection = true;
             _headingText = DisplayText.Safe(next.FullPath);
 
-            _needsProjection = _needsOutline = _needsChart = true;
+            _needsProjection = _needsOutline = _needsChart = _raise = true;
         }
 
         if (_toggleNode is { } toggle)
@@ -224,7 +234,8 @@ internal sealed partial class DiskDashboard : IDisposable
                 entry.Name.Contains(_query, StringComparison.OrdinalIgnoreCase));
             _tableRows.Items = Sorted(visible).Select(entry => new ProjectedRow(entry, 0)).ToArray();
             _table.ItemCount = _tableRows.Items.Length;
-            if (!IsScanning) _table.Offset = 0;
+            if (!IsScanning && !_keepTableOffset) _table.Offset = 0;
+            _keepTableOffset = false;
             _table.Refresh();
         }
         if (_needsOutline)
@@ -262,7 +273,7 @@ internal sealed partial class DiskDashboard : IDisposable
     }
 
     private sealed record NavigationState(DiskEntry Folder, string Query, double TreeRow, double TableRow,
-        Metric Metric, bool Spatial, float Angle, float Pitch, MapZoom Zoom);
+        Metric Metric, HeightMeasure Height, bool Spatial, float Angle, float Pitch, MapZoom Zoom);
 
     private void Navigate(DiskEntry? entry)
     {
@@ -270,7 +281,7 @@ internal sealed partial class DiskDashboard : IDisposable
         if (_folder != null)
         {
             int row = Density.RowHeight;
-            _history.Push(new(_folder, _query, _tree.Offset / row, _table.Offset / row, _metric, _in3D, _angle, _pitch, _zoom));
+            _history.Push(new(_folder, _query, _tree.Offset / row, _table.Offset / row, _metric, _height, _in3D, _angle, _pitch, _zoom));
             _zoom = MapZoom.Default;
         }
         _navigateTo = entry;
@@ -285,6 +296,7 @@ internal sealed partial class DiskDashboard : IDisposable
             _restore = previous;
             _navigateTo = previous.Folder;
             _metric = previous.Metric;
+            _height = previous.Height;
             _in3D = previous.Spatial;
             _angle = previous.Angle;
             _pitch = previous.Pitch;
@@ -308,7 +320,8 @@ internal sealed partial class DiskDashboard : IDisposable
 
     private void Activate(DiskEntry entry)
     {
-        if (IsScanning) return;
+        if (IsScanning || _dismissClick) return;
+        _notice = "";
         if (entry.IsDirectory)
             Navigate(entry);
         else
@@ -350,6 +363,8 @@ internal sealed partial class DiskDashboard : IDisposable
         _compactTools.Dispose();
         _normalTools.Dispose();
         _driveMenu?.Dispose();
+        _itemMenu?.Dispose();
+        _confirmDelete?.Dispose();
         foreach (var drive in _drives) drive.Button.Dispose();
         _selectionInfo.Dispose();
         _activity.Dispose();
@@ -422,7 +437,12 @@ internal sealed partial class DiskDashboard : IDisposable
             {
                 _indent = Dux.SizedBox(width: 0);
                 if (owner.CanExpand(entry))
-                    _toggle = new("", () => { _owner._toggleNode = _item.Entry; DuxelApp.RequestFrame(); })
+                    _toggle = new("", () =>
+                    {
+                        if (_owner._dismissClick) return;
+                        _owner._toggleNode = _item.Entry;
+                        DuxelApp.RequestFrame();
+                    })
                     {
                         Content = new(open ? RowSymbols.Open : RowSymbols.Closed, IconOnly: true),
                         Size = new(branchSize, branchSize)
@@ -478,6 +498,10 @@ internal sealed partial class DiskDashboard : IDisposable
                     ? new UiColor(255, 255, 255, 28) : new UiColor(0, 0, 0, 20);
                 ui.GetWindowDrawList().AddRectFilled(new(pos.X, pos.Y + 1, width, _owner.Density.RowHeight - 2), fill);
             }
+            var origin = ui.GetCursorScreenPos();
+            var extent = new UiVector2(origin.X + ui.GetContentRegionAvail().X, origin.Y + _owner.Density.RowHeight);
+            if (ui.IsMouseClicked(1) && ui.IsWindowHovered() && ui.IsMouseHoveringRect(origin, extent))
+                _owner.OpenItemMenu(_item.Entry, ui.GetMousePos(), fromMap: false);
             base.RenderContent(ui);
         }
 

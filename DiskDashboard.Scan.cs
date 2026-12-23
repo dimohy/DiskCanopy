@@ -22,6 +22,11 @@ internal sealed partial class DiskDashboard
     {
         if (_scanTask is not null || string.IsNullOrWhiteSpace(rawPath))
             return;
+        if (_deleting != null)
+        {
+            Announce("Wait for the deletion to finish, then scan.");
+            return;
+        }
         string path;
         try
         {
@@ -42,6 +47,7 @@ internal sealed partial class DiskDashboard
         _location.Value = path;
         _statusText = "Scanning folder…";
         ClearScan();
+        _notice = "";
         _lastPath = DisplayText.Safe(path);
         _lastSecond = -1;
         _started = _lastUpdate = _clock.GetTimestamp();
@@ -60,6 +66,7 @@ internal sealed partial class DiskDashboard
     private void ClearScan()
     {
         _history.Clear();
+        CloseItemMenu();
         _restore = null;
         _navigateTo = _toggleNode = _folder = null;
         _result = null;
@@ -128,6 +135,7 @@ internal sealed partial class DiskDashboard
     private void CompleteBackgroundWork()
     {
         UpdateDrives();
+        CompleteDelete();
         if (_pickerTask is { IsCompleted: true } picker)
         {
             _pickerTask = null;

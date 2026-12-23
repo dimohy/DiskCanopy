@@ -2,7 +2,7 @@
 
 [DiskCanopy](../README.md) · [한국어](fluent2-compact.ko.md)
 
-The [project](../DiskCanopy.csproj) restores Duxel 0.4.774 from NuGet. Check signatures against the [matching source](https://github.com/dimohy/Duxel/tree/v0.4.774/src). The icons and widgets come from `Duxel.Fluent2`. [Program.cs](../Program.cs) chooses the initial design, the window icon and a minimum size of 930 × 680.
+The [project](../DiskCanopy.csproj) restores Duxel 0.6.5 from NuGet. Check signatures against the [matching source](https://github.com/dimohy/Duxel/tree/v0.6.5/src). The icons and widgets come from `Duxel.Fluent2`. [Program.cs](../Program.cs) chooses the initial design, the window icon and a minimum size of 930 × 680.
 
 ## Use a single density preset
 
@@ -28,7 +28,7 @@ The [project](../DiskCanopy.csproj) restores Duxel 0.4.774 from NuGet. Check sig
 
 Paint each row’s share in faint gray from the left edge before drawing indentation, icons and text. Divide by the direct parent’s total in the tree and by the filtered total in the table. Skip the fill when the total is zero or Windows forces high-contrast colors.
 
-[The treemap](../Treemap.cs) keeps the largest weights per group and aggregates the rest. Resizing reuses the ranking. A single scale stays constant as the camera turns. [Wheel events over the map](../DiskDashboard.Map.cs) zoom at the pointer in 3D and navigate folders in 2D. The same drawing order determines which tile is under the pointer. Going back restores filters, measures, scroll offsets, camera angle and zoom.
+[The treemap](../Treemap.cs) keeps the largest weights per group and aggregates the rest. Resizing reuses the ranking. [MapCamera](../MapCamera.cs) keeps the scale constant as the map turns and moves back slightly for a view from above. When a drag starts, `Grab` finds the point under the pointer and converts the drag into turn and tilt so that this point follows the pointer. Near the center and at the left and right edges, where a point cannot follow exactly, it limits the speed instead. [Columns](../DiskDashboard.Columns.cs) take their height from a second measure. Size and file count are proportional within a folder, and time since the last change uses one scale for the whole view. `Lift` moves the flat map into the 3D view, and reduced motion skips that animation. [Wheel events over the map](../DiskDashboard.Map.cs) zoom at the pointer in 3D and navigate folders in 2D. The same drawing order determines which tile is under the pointer. Going back restores filters, measures, scroll offsets, camera angle and zoom.
 
 [The theme toggle](../DiskDashboard.Theme.cs) binds one `UiToggle` to an enum. A moon means Dark, a sun means Light and a monitor means System. Keep the choice separate from the displayed colors. Read `ui.SystemColorScheme` when following the host. Compare the requested style first, then pass the button center to `UiThemeTransition` only if the colors change. Switching from System to an identical Dark choice still updates the icon. Forced colors and reduced motion take priority.
 
@@ -39,7 +39,7 @@ Run the [verification commands](../README.md#verify) first. The [input checks](.
 ```powershell
 dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/compact.png 1400 880 --sample --frame
 dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/standard.png 1400 880 --standard --light --sample --frame
-dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/3d.png 1400 880 --3d --sample --frame
+dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/3d.png 1400 880 --3d --age --sample --frame
 dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/preview.png 1400 880 --scanning --sample --frame
 dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/narrow.png 930 680 --standard --3d --light
 dotnet run --project tests/DiskCanopy.Checks -c Release --no-build -- --render artifacts/transition.png 1400 880 --cycle

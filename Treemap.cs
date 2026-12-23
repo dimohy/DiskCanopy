@@ -9,6 +9,12 @@ internal sealed class Treemap
     internal sealed record Tile(UiRect Bounds, DiskEntry? Entry, long Value, int Color, int Depth, int Count, int Shade, bool Nested)
     {
         public string Name => Entry?.Name ?? $"{Count:N0} smaller items";
+        /// <summary>Column height from 0 to 1, and the height that the current animation started from.</summary>
+        public float Level { get; set; }
+        public float From { get; set; }
+        /// <summary>Height above the foot as last drawn, and at the start of the animation.</summary>
+        public float Rise { get; set; }
+        public float RiseFrom { get; set; }
     }
 
     private sealed class Node
@@ -49,6 +55,34 @@ internal sealed class Treemap
             Walk(reverse ? branch.A : branch.B);
         }
         Walk(_root);
+    }
+
+    /// <summary>Sets the column heights. Relative heights compare an item with the largest one in the same folder.</summary>
+    public void Raise(Func<DiskEntry, double> measure, bool relative)
+    {
+        var folders = new Stack<Node>();
+        if (_root != null) folders.Push(_root);
+        while (folders.TryPop(out var folder))
+        {
+            var siblings = new List<Tile>();
+            var branches = new Stack<Node>([folder]);
+            while (branches.TryPop(out var branch))
+            {
+                if (branch.Tile is { } tile)
+                {
+                    siblings.Add(tile);
+                    // A tile's only branch holds the contents of its folder.
+                    if (branch.A != null) folders.Push(branch.A);
+                    continue;
+                }
+                branches.Push(branch.A!);
+                branches.Push(branch.B!);
+            }
+            // Combined small items stay flat. Their total says nothing about any one of them.
+            double top = relative ? siblings.Max(tile => tile.Entry is { } entry ? measure(entry) : 0) : 1;
+            foreach (var tile in siblings)
+                tile.Level = tile.Entry is { } entry && top > 0 ? (float)Math.Clamp(measure(entry) / top, 0, 1) : 0;
+        }
     }
 
     private Distribution Rank(IEnumerable<DiskEntry> entries)
@@ -118,59 +152,5 @@ internal sealed class Treemap
             return new Node { SplitX = x, A = Split(start, mid, first, a), B = Split(mid, end, weight - first, b) };
         }
         return Split(0, parts.Count, total, area);
-    }
-}
-
-// Pan is expressed in viewport fractions so resizing the panes keeps the same focus.
-internal readonly record struct MapZoom(float Factor, float X, float Y)
-{
-    public static MapZoom Default => new(1, 0, 0);
-
-    public MapZoom At(UiRect frame, UiVector2 pointer, float wheel)
-    {
-        if (wheel == 0 || frame.Width <= 0 || frame.Height <= 0) return this;
-        float next = Math.Clamp(Factor * MathF.Pow(1.16f, wheel), .35f, 8f);
-        if (next == Factor) return this;
-        if (MathF.Abs(next - 1) < .0001f) return Default;
-        float ratio = next / Factor;
-        // Scale the displacement from the pointer as well as the model itself.
-        float x = X * ratio + ((pointer.X - frame.X) / frame.Width - .5f) * (1 - ratio);
-        float y = Y * ratio + ((pointer.Y - frame.Y) / frame.Height - MapCamera.CenterY) * (1 - ratio);
-        float limit = MathF.Abs(next - 1);
-        return new(next, Math.Clamp(x, -.5f * limit, .5f * limit),
-            Math.Clamp(y, -MapCamera.CenterY * limit, MapCamera.CenterY * limit));
-    }
-}
-
-internal readonly record struct MapCamera(UiRect Frame, float Angle, float Pitch, MapZoom Zoom)
-{
-    public const float DefaultAngle = .54f;
-    public const float DefaultPitch = .56f;
-    public const float CenterY = .57f;
-    private float Cos { get; } = MathF.Cos(Angle);
-    private float Sin { get; } = MathF.Sin(Angle);
-    // Fit the full rotation once. Never refit the projected bounding box during a drag.
-    private float Scale { get; } = Zoom.Factor * Math.Min(Frame.Width * .95f, Frame.Height * .8f / DefaultPitch)
-        / Math.Max(1, float.Hypot(Frame.Width, Frame.Height));
-    private float Vertical { get; } = MathF.Sqrt(1 - Pitch * Pitch);
-    public bool ReverseX => Sin < 0;
-    public bool ReverseY => Cos < 0;
-    public float Height(float z) => z * Vertical * Scale;
-
-    public UiVector2 Project(float x, float y, float z)
-    {
-        float sx = x - Frame.X - Frame.Width / 2;
-        float sy = y - Frame.Y - Frame.Height / 2;
-        return new(Frame.X + Frame.Width * (.5f + Zoom.X) + Scale * (sx * Cos - sy * Sin),
-            Frame.Y + Frame.Height * (CenterY + Zoom.Y) + Scale * Pitch * (sx * Sin + sy * Cos) - Height(z));
-    }
-
-    public static bool Contains(UiVector2 p, UiVector2 a, UiVector2 b, UiVector2 c, UiVector2 d)
-    {
-        static float Cross(UiVector2 p, UiVector2 a, UiVector2 b) =>
-            (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X);
-        float u = Cross(p, a, b), v = Cross(p, b, c), w = Cross(p, c, d), t = Cross(p, d, a);
-        return (u >= 0 && v >= 0 && w >= 0 && t >= 0 && u + v + w + t > 0)
-            || (u <= 0 && v <= 0 && w <= 0 && t <= 0 && u + v + w + t < 0);
     }
 }

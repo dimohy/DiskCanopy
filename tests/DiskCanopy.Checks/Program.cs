@@ -19,7 +19,7 @@ if (args is ["--probe", var folder])
 }
 
 if (args is not ["--render", var file, var w, var h, ..])
-    throw new ArgumentException("Use --render output.png width height [--standard] [--light|--system] [--3d] [--drives] [--cycle] [--maximized] [--frame] [--sample] [--welcome|--scanning|--waiting].");
+    throw new ArgumentException("Use --render output.png width height [--standard] [--light|--system] [--3d [--files|--age]] [--drives] [--cycle] [--maximized] [--frame] [--sample] [--welcome|--scanning|--waiting].");
 
 var demo = Path.GetFullPath("artifacts/demo");
 bool sample = args.Contains("--sample");
@@ -53,6 +53,8 @@ ScanResult Hold(string path, CancellationToken token, Action<ScanProgress> repor
 var mode = args.Contains("--system") ? ThemeMode.System : args.Contains("--light") ? ThemeMode.Light : ThemeMode.Dark;
 using var app = new DiskDashboard(args.Contains("--welcome") ? null : sample ? @"C:\Example\demo" : demo,
     !args.Contains("--standard"), args.Contains("--3d"), mode, scan: waiting || args.Contains("--scanning") ? Hold : sample ? Sample : null, clock: clock);
+if (args.Contains("--files")) app.SetHeight(DiskDashboard.HeightMeasure.Files);
+if (args.Contains("--age")) app.SetHeight(DiskDashboard.HeightMeasure.Age);
 if (args.Contains("--drives")) app.ToggleDrives();
 var cycle = args.Contains("--cycle");
 var cycleStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

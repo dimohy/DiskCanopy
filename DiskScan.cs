@@ -13,6 +13,8 @@ internal sealed class DiskEntry(long id, string name, DiskEntry? parent, bool is
     public long AllocatedBytes { get; set; }
     public long FileCount { get; set; } = isDirectory ? 0 : 1;
     public long FolderCount { get; set; }
+    /// <summary>Last write as a UTC FILETIME. A folder has the newest file inside it. Zero means unknown.</summary>
+    public long Modified { get; set; }
     public bool IsDirectory => Children is not null;
 
     public string FullPath
@@ -99,7 +101,7 @@ internal static class DiskScan
 
                     try
                     {
-                        WindowsDirectory.Read(folderPath, buffer, stop, (name, attributes, size, allocated) =>
+                        WindowsDirectory.Read(folderPath, buffer, stop, (name, attributes, size, allocated, modified) =>
                         {
                             if ((attributes & FileAttributes.ReparsePoint) != 0)
                             {
@@ -122,6 +124,7 @@ internal static class DiskScan
                                 folder.FileCount++;
                                 folder.LogicalBytes += child.LogicalBytes = size;
                                 folder.AllocatedBytes += child.AllocatedBytes = allocated;
+                                folder.Modified = Math.Max(folder.Modified, child.Modified = modified);
                             }
                             if (branch is not null && (folder.Children.Count & 511) == 0)
                                 lock (pending) Publish();
@@ -184,6 +187,7 @@ internal static class DiskScan
             parent.FolderCount += entry.FolderCount;
             parent.LogicalBytes += entry.LogicalBytes;
             parent.AllocatedBytes += entry.AllocatedBytes;
+            parent.Modified = Math.Max(parent.Modified, entry.Modified);
         }
 
         return new(root, stop.IsCancellationRequested, rootReadable, skipped, errors, [.. issues],

@@ -66,7 +66,20 @@ internal sealed partial class DiskDashboard
             draw.AddRectFilled(new(tree.X, tree.Y - 1, tree.Width, 1), divider);
             var caption = _in3D ? $"3D treemap  ·  {_zoom.Factor:P0}" : "Treemap";
             Label(ui, caption, new(map.X + 4, layout.ColumnTop, 155, d.HeaderHeight), fg);
-            Label(ui, _mapSummary, new(map.X + 162, layout.ColumnTop, map.Width - 168, d.HeaderHeight), sub, true);
+            float summary = 162;
+            if (_in3D)
+            {
+                var picker = (_compact ? _compactTools : _normalTools).HeightPicker;
+                ui.SetCursorScreenPos(new(map.X + summary, layout.ColumnTop + (d.HeaderHeight - d.InputHeight) / 2 - 3));
+                picker.Render(ui);
+                _listOpen |= picker.IsOpen;
+                summary += picker.Options.Width + 8;
+            }
+            float room = map.Width - summary - 6;
+            // Drop the item count before cutting it off.
+            int part = _mapSummary.LastIndexOf("  ·  ", StringComparison.Ordinal);
+            var total = part > 0 && ui.CalcTextSize(_mapSummary).X > room ? _mapSummary[..part] : _mapSummary;
+            Label(ui, total, new(map.X + summary, layout.ColumnTop, room, d.HeaderHeight), sub, true);
             if (_details)
             {
                 float y = t.Y - d.HeaderHeight;
@@ -129,7 +142,7 @@ internal sealed partial class DiskDashboard
             : error || busy ? new UiColor(206, 136, 48) : new UiColor(32, 158, 104));
         draw.AddRectFilled(new(s.X + 3, s.Y + s.Height / 2 - 3, 6, 6), dot);
         string view = _compact ? "Compact" : "Standard";
-        string suffix = _in3D ? "Drag to orbit   ·   Wheel to zoom" : "Click to open   ·   Right-click to go back";
+        string suffix = _in3D ? "Drag to turn   ·   Wheel to zoom   ·   F9 for height" : "Click to open   ·   Right-click for menu";
         string side = busy ? view : _folder != null && s.Width >= 1170
             ? $"{suffix}     |     {view}     |" : $"{view}     |";
         float space;
@@ -141,7 +154,7 @@ internal sealed partial class DiskDashboard
             Label(ui, side, new(s.X + s.Width - space, s.Y + 1, labelWidth - 3, s.Height), ui.GetStyle().Text, true);
         }
         finally { ui.PopFontSize(); }
-        var message = busy ? _statusText : _selectedText.Length != 0 ? _selectedText :
+        var message = busy ? _statusText : _notice.Length != 0 ? _notice : _selectedText.Length != 0 ? _selectedText :
             _hoverText.Length != 0 ? _hoverText : _statusText;
         _visibleStatus = Elide(ui, DisplayText.Safe(message), s.Width - space - 20, tail: !busy && message != _statusText);
         ui.SetCursorScreenPos(new(s.X + 16, s.Y + (s.Height - 20) / 2));

@@ -4,20 +4,20 @@
     "net10.0-windows7.0": {
       "Duxel.Fluent2": {
         "type": "Direct",
-        "requested": "[0.4.774, 0.4.774]",
-        "resolved": "0.4.774",
-        "contentHash": "MA3Kr/sc2R6HDR0cqaHobj+8a/5YsN7Es3qGazpO+dQlcrmD4cTLj2C+STIJx7gSXZTh5ioTh9BedE8T7o08tg==",
+        "requested": "[0.6.5, 0.6.5]",
+        "resolved": "0.6.5",
+        "contentHash": "mZeaIqtLbwxlpLCcMFDtvrMP4F6GyNhbj1y3DQDeAnrQ9jI33Wkd447TOjcToacelgvBhlRN+idqlpn41ChSlg==",
         "dependencies": {
-          "Duxel.App": "0.4.774"
+          "Duxel.App": "0.6.5"
         }
       },
       "Duxel.Windows.App": {
         "type": "Direct",
-        "requested": "[0.4.774, 0.4.774]",
-        "resolved": "0.4.774",
-        "contentHash": "c0YlEBrGz+Vyfsxf16GkrEIpqGiqSNjenidSOztXz82HsjdhGDyaYDNivM+WMQPVYWADHUlguA0A37CuBurlTw==",
+        "requested": "[0.6.5, 0.6.5]",
+        "resolved": "0.6.5",
+        "contentHash": "QoIZGdJ7jf9fnoaOSsznitK8SIpmhmT/nkEomZTVfNd5zwXQvLUzJNWAvKlAkfneWU8opUowZBs0fD0lOuKAHA==",
         "dependencies": {
-          "Duxel.App": "0.4.774",
+          "Duxel.App": "0.6.5",
           "FreeTypeSharp": "3.1.0"
         }
       },
@@ -28,8 +28,8 @@
       },
       "Duxel.App": {
         "type": "Transitive",
-        "resolved": "0.4.774",
-        "contentHash": "k37PPyxnPckQW0NB7gYIP4zcEgk3lYzrBZp/tno6XCCVf7ilvfCASMl1vVT2Vg8YOFDyfNyVbIGTVNYaKPLXkg==",
+        "resolved": "0.6.5",
+        "contentHash": "7CbfxQXwVA6P8JeDKL5JICetgEA33HUnqX/nDdOAWXYarbaIjxheZKTB8/oDMRChzSZ545hm1pWD1NNgX0pATQ==",
         "dependencies": {
           "Clipper2": "2.0.0",
           "Markdig": "1.4.0",

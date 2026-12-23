@@ -47,6 +47,7 @@ internal sealed class ScanPreview
                     file.FileCount++;
                     file.LogicalBytes += child.LogicalBytes;
                     file.AllocatedBytes += child.AllocatedBytes;
+                    file.Modified = Math.Max(file.Modified, child.Modified);
                 }
             }
         }
@@ -57,6 +58,7 @@ internal sealed class ScanPreview
             node.FolderCount += folder.FolderCount - reported.Folders;
             node.LogicalBytes += folder.LogicalBytes - reported.Logical;
             node.AllocatedBytes += folder.AllocatedBytes - reported.Allocated;
+            node.Modified = Math.Max(node.Modified, folder.Modified);
         }
         reported = new(folder.FileCount, folder.FolderCount, folder.LogicalBytes, folder.AllocatedBytes);
     }
@@ -79,7 +81,8 @@ internal sealed class ScanPreview
             FileCount = source.FileCount,
             FolderCount = source.FolderCount,
             LogicalBytes = source.LogicalBytes,
-            AllocatedBytes = source.AllocatedBytes
+            AllocatedBytes = source.AllocatedBytes,
+            Modified = source.Modified
         };
         if (source.Children is { } children)
         {
